@@ -262,6 +262,11 @@ export function parseBulkInventory(text) {
       const parts = line.split('\t');
       account = String(parts[0] || '').trim();
       password = parts.slice(1).join('\t').trim();
+    } else if (/\s+:\s+/.test(line)) {
+      // "account : password" format
+      const at = line.search(/\s+:\s+/);
+      account = line.slice(0, at).trim();
+      password = line.slice(at).replace(/^\s+:\s+/, '').trim();
     }
     const lower = account.toLowerCase();
     if (['account', '帳號', '账号', 'user', 'username'].includes(lower)
