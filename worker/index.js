@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-5)
+// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-7)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -17,6 +17,12 @@
 //   POST /api/admin/orders/:id/fulfill   (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) made-to-order: paste per-order payload -> delivery link
 //   GET  /api/admin/orders               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) recent orders
 //   GET  /api/admin/stock                (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stock counts
+//   GET  /api/admin/stats                (admin) 總覽統計 (台北時間今日/本月營收、待確認、庫存)
+//   GET  /api/admin/inventory            (admin) 庫存帳號分頁/篩選/搜尋 (密碼遮罩)
+//   GET  /api/admin/inventory/:id        (admin) 單筆完整帳密 (顯示密碼/編輯用)
+//   PATCH /api/admin/inventory/:id       (admin) 編輯帳密/商品、停用/啟用
+//   DELETE /api/admin/inventory/:id      (admin) 刪除 (保留中/已售出不可刪)
+//   POST /api/admin/inventory/batch      (admin) 批次刪除/停用/啟用
 //   POST /api/admin/expire               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) release expired reservations
 //   GET  /api/admin/proof-uploads/:id    (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stream private proof image
 //   DELETE /api/admin/proof-uploads/:id  (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) delete proof image + metadata
@@ -71,7 +77,7 @@ function corsHeaders(env, request) {
   const allowOrigin = allowed.includes('*') ? '*' : (allowed.includes(origin) ? origin : allowed[0]);
   return {
     'access-control-allow-origin': allowOrigin,
-    'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS',
+    'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
     'access-control-allow-headers': 'content-type,authorization',
   };
 }
@@ -289,6 +295,41 @@ export async function accountHash(productId, account) {
   return sha256Hex(`${productId}\n${String(account).trim().toLowerCase()}`);
 }
 
+// ------------------------------------------- inventory disabled flag
+// 'disabled' items must never be reserved/claimed. The flag lives in its own
+// column (migration-inventory-disabled.sql) because the status CHECK
+// constraint only allows available/reserved/delivered. Code probes for the
+// column (cached 60s) so it keeps working before the migration is applied;
+// disabling then returns 503 migration_required instead of crashing.
+const disabledColumnCache = new WeakMap(); // per-DB probe cache
+async function hasDisabledColumn(env, now = Date.now()) {
+  const cached = disabledColumnCache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare('SELECT disabled FROM inventory_items LIMIT 1').first();
+    value = true;
+  } catch { value = false; }
+  disabledColumnCache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
+}
+// SQL fragment excluding disabled rows ('' before migration).
+async function notDisabledSql(env, now) {
+  return (await hasDisabledColumn(env, now)) ? ' AND COALESCE(disabled, 0) = 0' : '';
+}
+
+// Inventory payloads are JSON {account,password}; tolerate legacy plain text.
+function parseInventoryPayload(text) {
+  try {
+    const obj = JSON.parse(text);
+    if (obj && typeof obj === 'object') {
+      return { account: String(obj.account || ''), password: String(obj.password || '') };
+    }
+  } catch { /* plain text */ }
+  const lines = String(text || '').split(/\r?\n/);
+  return { account: (lines[0] || '').trim(), password: lines.slice(1).join('\n').trim() };
+}
+
 // ------------------------------------------------------------------ expiry
 
 export async function expireReservations(env, now) {
@@ -453,11 +494,12 @@ function validEmail(email) {
 }
 
 async function reserveOneItem(env, productId, orderId, reservedUntil, now) {
+  const notDisabled = await notDisabledSql(env, now);
   for (let attempt = 0; attempt < 3; attempt++) {
     const candidate = await env.DB.prepare(
       `SELECT id FROM inventory_items
         WHERE product_id = ?
-          AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))
+          AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}
         ORDER BY created_at ASC LIMIT 1`
     ).bind(productId, now).first();
     if (!candidate) return null;
@@ -605,11 +647,12 @@ async function claimItemForOrder(env, order, now) {
     if ((res.meta?.changes ?? 0) === 1) return reserved.id;
   }
   // 2) Fallback: claim any available / expired-reservation item atomically.
+  const notDisabled = await notDisabledSql(env, now);
   for (let attempt = 0; attempt < 3; attempt++) {
     const candidate = await env.DB.prepare(
       `SELECT id FROM inventory_items
         WHERE product_id = ?
-          AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))
+          AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}
         ORDER BY created_at ASC LIMIT 1`
     ).bind(order.product_id, now).first();
     if (!candidate) return null;
@@ -1126,6 +1169,274 @@ async function adminIdentity(env, request, now) {
   return null;
 }
 
+
+// ------------------------------------------------- admin stats / inventory
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Taipei, no DST
+function taipeiDayStart(now) {
+  return Math.floor((now + TAIPEI_OFFSET_MS) / 86400000) * 86400000 - TAIPEI_OFFSET_MS;
+}
+function taipeiMonthStart(now) {
+  const d = new Date(now + TAIPEI_OFFSET_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - TAIPEI_OFFSET_MS;
+}
+const REVENUE_STATUSES = new Set(['paid', 'procuring', 'delivered', 'paid_out_of_stock']);
+
+async function handleAdminStats(env, now) {
+  const dayStart = taipeiDayStart(now);
+  const monthStart = taipeiMonthStart(now);
+  const { results: orders } = await env.DB.prepare(
+    `SELECT product_id, status, total_twd, created_at, paid_at, user_uid
+       FROM orders /*stats*/`).all();
+  const stats = {
+    todayOrders: 0, todayRevenue: 0, monthOrders: 0, monthRevenue: 0,
+    totalOrders: orders.length, totalRevenue: 0,
+    awaitingConfirmation: 0, procuring: 0, pendingPayment: 0, delivered: 0,
+    memberOrders: 0, members: 0,
+    byProduct: {}, last7Days: [],
+  };
+  const memberUids = new Set();
+  for (let i = 6; i >= 0; i--) {
+    const start = dayStart - i * 86400000;
+    const d = new Date(start + TAIPEI_OFFSET_MS);
+    stats.last7Days.push({
+      date: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`,
+      start, orders: 0, revenue: 0,
+    });
+  }
+  for (const o of orders) {
+    const paidAt = o.paid_at ?? o.created_at;
+    const isRevenue = REVENUE_STATUSES.has(o.status);
+    if (o.created_at >= dayStart) stats.todayOrders++;
+    if (o.created_at >= monthStart) stats.monthOrders++;
+    if (isRevenue) {
+      stats.totalRevenue += o.total_twd;
+      if (paidAt >= dayStart) stats.todayRevenue += o.total_twd;
+      if (paidAt >= monthStart) stats.monthRevenue += o.total_twd;
+      const bp = stats.byProduct[o.product_id]
+        || (stats.byProduct[o.product_id] = { orders: 0, revenue: 0 });
+      bp.orders++; bp.revenue += o.total_twd;
+    }
+    if (o.status === 'awaiting_confirmation') stats.awaitingConfirmation++;
+    if (o.status === 'procuring') stats.procuring++;
+    if (o.status === 'pending') stats.pendingPayment++;
+    if (o.status === 'delivered') stats.delivered++;
+    if (o.user_uid) { stats.memberOrders++; memberUids.add(o.user_uid); }
+    for (const day of stats.last7Days) {
+      if (o.created_at >= day.start && o.created_at < day.start + 86400000) day.orders++;
+      if (isRevenue && paidAt >= day.start && paidAt < day.start + 86400000) {
+        day.revenue += o.total_twd;
+      }
+    }
+  }
+  stats.members = memberUids.size;
+  for (const day of stats.last7Days) delete day.start;
+
+  const hasDisabled = await hasDisabledColumn(env, now);
+  const { results: invRows } = await env.DB.prepare(
+    hasDisabled
+      ? 'SELECT product_id, status, disabled FROM inventory_items /*stats-inv*/'
+      : 'SELECT product_id, status, 0 AS disabled FROM inventory_items /*stats-inv*/'
+  ).all();
+  const stock = {};
+  for (const row of invRows) {
+    const s = stock[row.product_id] || (stock[row.product_id] = {
+      productId: row.product_id, available: 0, reserved: 0, delivered: 0, disabled: 0, total: 0,
+    });
+    s.total++;
+    if (row.disabled) s.disabled++;
+    else if (s[row.status] !== undefined) s[row.status]++;
+  }
+  const { results: products } = await env.DB.prepare(
+    'SELECT id, name, variant_label, fulfillment FROM products ORDER BY sort ASC /*stats-products*/'
+  ).all();
+  stats.stock = products
+    .filter((p) => !isMadeToOrder(p))
+    .map((p) => ({
+      productId: p.id, name: p.name, variantLabel: p.variant_label,
+      ...(stock[p.id] || { available: 0, reserved: 0, delivered: 0, disabled: 0, total: 0 }),
+    }));
+  stats.generatedAt = now;
+  return json({ stats });
+}
+
+function inventoryView(row, payload, reveal) {
+  const disabled = Boolean(row.disabled);
+  return {
+    id: row.id,
+    productId: row.product_id,
+    status: disabled ? 'disabled' : row.status,
+    rawStatus: row.status,
+    disabled,
+    account: payload.account,
+    password: reveal ? payload.password : null,
+    passwordMasked: '••••••••',
+    reservedOrderId: row.reserved_order_id || null,
+    deliveredOrderId: row.delivered_order_id || null,
+    createdAt: row.created_at,
+  };
+}
+
+async function decryptInventoryRow(env, row) {
+  try {
+    return parseInventoryPayload(await decryptText(env, row.payload_enc, row.payload_iv));
+  } catch {
+    return { account: '(解密失敗)', password: '' };
+  }
+}
+
+async function loadInventoryItem(env, id, now) {
+  const hasDisabled = await hasDisabledColumn(env, now);
+  return env.DB.prepare(
+    `SELECT id, product_id, status, ${hasDisabled ? 'disabled' : '0 AS disabled'},
+            payload_enc, payload_iv, account_hash, reserved_order_id,
+            delivered_order_id, created_at
+       FROM inventory_items WHERE id = ? /*inv-one*/`
+  ).bind(id).first();
+}
+
+async function handleAdminInventoryList(env, request, now) {
+  const url = new URL(request.url);
+  const product = String(url.searchParams.get('product') || '').trim();
+  const status = String(url.searchParams.get('status') || '').trim();
+  const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+  const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
+  const pageSize = Math.min(100, Math.max(1,
+    Math.floor(Number(url.searchParams.get('pageSize') || 50)) || 50));
+  if (status && !['available', 'reserved', 'delivered', 'disabled'].includes(status)) {
+    return json({ error: 'invalid_status' }, 400);
+  }
+  const hasDisabled = await hasDisabledColumn(env, now);
+  if (status === 'disabled' && !hasDisabled) {
+    return json({ items: [], total: 0, page, pageSize, totalPages: 1 });
+  }
+  const where = ['1=1'];
+  const params = [];
+  if (product) { where.push('product_id = ?'); params.push(product); }
+  if (status === 'disabled') where.push('COALESCE(disabled, 0) = 1');
+  else if (status) {
+    where.push('status = ?'); params.push(status);
+    if (hasDisabled) where.push('COALESCE(disabled, 0) = 0');
+  }
+  const whereSql = where.join(' AND ');
+  const cols = `id, product_id, status, ${hasDisabled ? 'disabled' : '0 AS disabled'},
+    payload_enc, payload_iv, reserved_order_id, delivered_order_id, created_at`;
+
+  if (q) {
+    // Search: account is encrypted, so decrypt candidates (product/status
+    // already filtered in SQL) and substring-match in the Worker. A few
+    // thousand rows decrypt in well under a second; capped at 20000.
+    const { results } = await env.DB.prepare(
+      `SELECT ${cols} FROM inventory_items WHERE ${whereSql}
+        ORDER BY created_at DESC, id DESC LIMIT 20000 /*inv-list*/`
+    ).bind(...params).all();
+    const matched = [];
+    for (let i = 0; i < results.length; i += 100) {
+      const chunk = results.slice(i, i + 100);
+      const payloads = await Promise.all(chunk.map((r) => decryptInventoryRow(env, r)));
+      chunk.forEach((row, j) => {
+        if (payloads[j].account.toLowerCase().includes(q) || row.id.toLowerCase().includes(q)) {
+          matched.push(inventoryView(row, payloads[j], false));
+        }
+      });
+    }
+    const total = matched.length;
+    return json({
+      items: matched.slice((page - 1) * pageSize, page * pageSize),
+      total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    });
+  }
+
+  const countRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM inventory_items WHERE ${whereSql} /*inv-count*/`
+  ).bind(...params).first();
+  const total = countRow?.c ?? 0;
+  const { results } = await env.DB.prepare(
+    `SELECT ${cols} FROM inventory_items WHERE ${whereSql}
+      ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ? /*inv-list*/`
+  ).bind(...params, pageSize, (page - 1) * pageSize).all();
+  const items = [];
+  for (const row of results) {
+    items.push(inventoryView(row, await decryptInventoryRow(env, row), false));
+  }
+  return json({
+    items, total, page, pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  });
+}
+
+async function patchInventoryItem(env, id, body, now) {
+  const row = await loadInventoryItem(env, id, now);
+  if (!row) return { status: 404, body: { error: 'inventory_not_found' } };
+  const wantsDisable = body.disabled === true || body.status === 'disabled';
+  const wantsEnable = body.disabled === false || body.status === 'available';
+  const editsPayload = body.account !== undefined || body.password !== undefined
+    || body.productId !== undefined;
+  if ((editsPayload || wantsDisable) && row.status !== 'available') {
+    return { status: 409, body: {
+      error: 'inventory_locked',
+      message: row.status === 'delivered' ? '已售出的帳號不可編輯或停用。' : '保留中的帳號不可編輯或停用。',
+    } };
+  }
+  if (editsPayload) {
+    const current = await decryptInventoryRow(env, row);
+    const account = body.account !== undefined ? String(body.account).trim() : current.account;
+    const password = body.password !== undefined ? String(body.password) : current.password;
+    const productId = body.productId !== undefined ? String(body.productId) : row.product_id;
+    if (!account || !password) {
+      return { status: 400, body: { error: 'missing_account_or_password', message: '帳號與密碼不可空白。' } };
+    }
+    const product = await env.DB.prepare(
+      'SELECT id, fulfillment FROM products WHERE id = ?').bind(productId).first();
+    if (!product) return { status: 404, body: { error: 'product_not_found' } };
+    if (isMadeToOrder(product)) {
+      return { status: 400, body: { error: 'made_to_order_product', message: '此商品由客服逐單處理，不放庫存。' } };
+    }
+    const hash = await accountHash(productId, account);
+    const dupe = await env.DB.prepare(
+      'SELECT id FROM inventory_items WHERE product_id = ? AND account_hash = ? LIMIT 1'
+    ).bind(productId, hash).first();
+    if (dupe && dupe.id !== id) {
+      return { status: 409, body: { error: 'duplicate_account', message: '該商品已有相同帳號。' } };
+    }
+    const cipher = await encryptText(env, JSON.stringify({ account, password }));
+    await env.DB.prepare(
+      `UPDATE inventory_items
+          SET product_id = ?, payload_enc = ?, payload_iv = ?, account_hash = ?
+        WHERE id = ? /*inv-patch*/`
+    ).bind(productId, cipher.enc, cipher.iv, hash, id).run();
+  }
+  if (wantsDisable || wantsEnable) {
+    if (!(await hasDisabledColumn(env, now))) {
+      return { status: 503, body: {
+        error: 'migration_required',
+        message: '停用功能需先執行 migration-inventory-disabled.sql。',
+      } };
+    }
+    await env.DB.prepare(
+      'UPDATE inventory_items SET disabled = ? WHERE id = ? /*inv-disable*/'
+    ).bind(wantsDisable ? 1 : 0, id).run();
+  }
+  const updated = await loadInventoryItem(env, id, now);
+  return { status: 200, body: {
+    ok: true,
+    item: inventoryView(updated, await decryptInventoryRow(env, updated), true),
+  } };
+}
+
+async function deleteInventoryItem(env, id, now) {
+  const row = await loadInventoryItem(env, id, now);
+  if (!row) return { status: 404, body: { error: 'inventory_not_found' } };
+  if (row.status !== 'available') {
+    return { status: 409, body: {
+      error: 'inventory_locked',
+      message: row.status === 'delivered' ? '已售出的帳號不可刪除。' : '保留中的帳號不可刪除。',
+    } };
+  }
+  await env.DB.prepare('DELETE FROM inventory_items WHERE id = ? /*inv-delete*/')
+    .bind(id).run();
+  return { status: 200, body: { ok: true, deleted: id } };
+}
+
 async function handleAdmin(env, request, path, now) {
   if (path === '/api/admin/me' && request.method === 'GET') {
     const identity = await adminIdentity(env, request, now);
@@ -1137,6 +1448,50 @@ async function handleAdmin(env, request, path, now) {
   }
   if (!(await adminIdentity(env, request, now))) {
     return json({ error: 'unauthorized' }, 401);
+  }
+
+  if (path === '/api/admin/stats' && request.method === 'GET') {
+    return handleAdminStats(env, now);
+  }
+
+  if (path === '/api/admin/inventory' && request.method === 'GET') {
+    return handleAdminInventoryList(env, request, now);
+  }
+
+  if (path === '/api/admin/inventory/batch' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const action = String(body.action || '');
+    const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 500) : [];
+    if (!['delete', 'disable', 'enable'].includes(action) || !ids.length) {
+      return json({ error: 'invalid_batch' }, 400);
+    }
+    let done = 0;
+    const skipped = [];
+    for (const id of ids) {
+      const r = action === 'delete'
+        ? await deleteInventoryItem(env, id, now)
+        : await patchInventoryItem(env, id, { disabled: action === 'disable' }, now);
+      if (r.status === 200) done++;
+      else skipped.push({ id, error: r.body.error });
+    }
+    return json({ ok: true, action, done, skipped });
+  }
+
+  const invItemMatch = path.match(/^\/api\/admin\/inventory\/([^/]+)$/);
+  if (invItemMatch && ['GET', 'PATCH', 'DELETE'].includes(request.method)) {
+    const id = decodeURIComponent(invItemMatch[1]);
+    if (request.method === 'GET') {
+      const row = await loadInventoryItem(env, id, now);
+      if (!row) return json({ error: 'inventory_not_found' }, 404);
+      return json({ item: inventoryView(row, await decryptInventoryRow(env, row), true) });
+    }
+    if (request.method === 'DELETE') {
+      const r = await deleteInventoryItem(env, id, now);
+      return json(r.body, r.status);
+    }
+    const body = await request.json().catch(() => ({}));
+    const r = await patchInventoryItem(env, id, body, now);
+    return json(r.body, r.status);
   }
 
   if (path === '/api/admin/inventory/bulk' && request.method === 'POST') {
@@ -1445,10 +1800,11 @@ export async function handleRequest(request, env, now = Date.now()) {
       ).all();
       const products = [];
       for (const p of results) {
+        const notDisabled = await notDisabledSql(env, now);
         const stock = await env.DB.prepare(
           `SELECT COUNT(*) AS c FROM inventory_items
             WHERE product_id = ?
-              AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))`
+              AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
         ).bind(p.id, now).first();
         const madeToOrder = isMadeToOrder(p);
         products.push({
