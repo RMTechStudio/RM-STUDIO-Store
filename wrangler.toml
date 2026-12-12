@@ -1,0 +1,23 @@
+name = "rm-studio-store"
+main = "worker/index.js"
+compatibility_date = "2026-12-12"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+ALLOWED_ORIGINS = "https://rmtechstudio.github.io"
+PUBLIC_API_BASE = "https://rm-studio-store.rmcpmstore.workers.dev"
+STORE_URL = "https://rmtechstudio.github.io/RM-STUDIO-Store/"
+RESERVE_MINUTES = "30"
+PROOFS_STORAGE = "kv"
+APPLE_POINTS_INFO = "請至超商機台購買 Apple 點數，可選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便；多張小額請逐張填寫序號並上傳照片，面額合計須達訂單金額。"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rm-studio-store"
+database_id = "da51839b-2007-4149-9e64-c997c7e92b3e"
+
+[[kv_namespaces]]
+binding = "PROOFS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
