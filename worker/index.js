@@ -114,8 +114,16 @@ function randomTokenHex(byteLength = 32) {
 
 async function inventoryKey(env) {
   if (!env.INVENTORY_KEY) throw new Error('INVENTORY_KEY not configured');
-  const raw = base64ToBytes(env.INVENTORY_KEY);
-  if (raw.length !== 32) throw new Error('INVENTORY_KEY must decode to 32 bytes');
+  // Accept either a base64-encoded 32-byte key or any long passphrase
+  // (derived via SHA-256), so the owner can set a memorable secret.
+  let raw;
+  try {
+    const decoded = base64ToBytes(env.INVENTORY_KEY);
+    raw = decoded.length === 32 ? decoded
+      : new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(env.INVENTORY_KEY)));
+  } catch {
+    raw = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(env.INVENTORY_KEY)));
+  }
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
