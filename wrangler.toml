@@ -1,6 +1,7 @@
 name = "rm-studio-store"
 main = "worker/index.js"
 compatibility_date = "2026-12-12"
+keep_vars = true
 
 [triggers]
 crons = ["*/10 * * * *"]
