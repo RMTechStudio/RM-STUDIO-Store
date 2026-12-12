@@ -27,12 +27,16 @@ img,svg{max-width:100%}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);
   backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;gap:18px;padding:10px 0;min-height:58px}
-.logo{display:flex;align-items:center;flex:none}
+.nav{display:flex;align-items:center;gap:18px;padding:10px 0;min-height:58px;width:100%}
+.nav-top{display:contents}
+.nav-account{display:flex;align-items:center;gap:14px;order:3;flex:none}
+.nav-account a{color:var(--text);font-weight:500;white-space:nowrap}
+.nav-account a:hover{color:var(--accent);text-decoration:none}
+.logo{display:flex;align-items:center;flex:none;order:1}
 .logo img{height:34px;width:auto;display:block}
-.nav nav{display:flex;gap:20px;align-items:center;margin-left:auto;font-size:.95rem;flex-wrap:wrap;justify-content:flex-end}
-.nav nav a{color:var(--text);font-weight:500;white-space:nowrap}
-.nav nav a:hover{color:var(--accent);text-decoration:none}
+.nav-links{display:flex;gap:20px;align-items:center;margin-left:auto;font-size:.95rem;flex-wrap:wrap;justify-content:flex-end;order:2}
+.nav-links a{color:var(--text);font-weight:500;white-space:nowrap}
+.nav-links a:hover{color:var(--accent);text-decoration:none}
 #nav-admin{font-weight:700}
 .user-chip{display:inline-flex;align-items:center;gap:8px;background:var(--soft);
   border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 5px;
@@ -218,6 +222,38 @@ textarea{min-height:120px;resize:vertical}
 .admin-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .admin-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px}
 .admin-section{margin-top:36px;border-top:1px solid var(--line);padding-top:28px}
+.admin-tabs{display:flex;gap:6px;margin:26px 0 22px;background:var(--soft);
+  border:1px solid var(--line);border-radius:999px;padding:4px;overflow-x:auto}
+.admin-tabs button{flex:1;border:0;background:transparent;border-radius:999px;
+  padding:10px 14px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+.admin-tabs button.on{background:#fff;color:var(--text);box-shadow:var(--shadow)}
+.admin-panel{display:none}
+.admin-panel.on{display:block}
+.stat-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-bottom:22px}
+.stat-card{background:var(--soft2);border:1px solid var(--line);border-radius:16px;padding:18px}
+.stat-card .k{color:var(--muted);font-size:.88rem;font-weight:600}
+.stat-card .v{font-size:1.55rem;font-weight:800;margin-top:4px;letter-spacing:-.01em}
+.stat-card .s{color:var(--muted);font-size:.86rem;margin-top:2px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 64px;gap:10px;align-items:center;margin:8px 0;font-size:.92rem}
+.bar-track{background:var(--soft);border-radius:999px;height:12px;overflow:hidden}
+.bar-fill{background:var(--accent);height:100%;border-radius:999px;min-width:0}
+.inv-filters{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin-bottom:14px}
+.inv-filters label{margin:0 0 4px;font-size:.9rem}
+.inv-row{border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px;background:#fff}
+.inv-row .top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.inv-row .acct{font-weight:800;word-break:break-all}
+.inv-row .meta{color:var(--muted);font-size:.9rem;margin-top:6px;line-height:1.7;word-break:break-all}
+.inv-row input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.pill.available{background:var(--ok-bg);color:var(--ok);border-color:#bfe6cc}
+.pill.reserved{background:var(--warn-bg);color:var(--warn);border-color:#f0dcb4}
+.pill.disabled{background:var(--soft);color:var(--muted)}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;
+  align-items:flex-end;justify-content:center;padding:0}
+.modal-overlay.on{display:flex}
+.modal-box{background:#fff;border-radius:20px 20px 0 0;padding:26px 22px;width:100%;
+  max-width:520px;max-height:92vh;overflow-y:auto}
+@media (min-width:641px){.modal-overlay{align-items:center;padding:20px}
+  .modal-box{border-radius:20px}}
 footer{border-top:1px solid var(--line);background:var(--soft);
   padding:44px 0 48px;color:var(--muted);font-size:.94rem}
 footer .flogo{height:40px;width:auto;display:block;margin-bottom:18px}
@@ -226,19 +262,17 @@ footer a{color:var(--text)}
 .version{opacity:.7;margin-top:10px}
 @media (max-width:640px){
   .wrap{padding:0 16px}
-  /* 手機導覽兩列：第1列 logo＋頭像＋登出/登入，第2列主要連結，永不溢出 */
-  .nav{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto auto;
-    column-gap:8px;row-gap:2px;padding:8px 0 4px;align-items:center}
-  .nav nav{display:contents}
-  .logo{grid-column:1/5;grid-row:1;justify-self:start}
+  /* 手機導覽兩列 flex：第1列 logo＋頭像/登出（或登入），第2列連結均分，永不溢出 */
+  .nav{flex-direction:column;align-items:stretch;gap:0;padding:8px 0 2px;min-height:0}
+  .nav-top{display:flex;align-items:center;justify-content:space-between;
+    width:100%;min-width:0;gap:12px}
+  .logo{order:0;min-width:0}
   .logo img{height:28px}
-  .nav nav a{font-size:.95rem;padding:7px 2px}
-  .nav a[href="#products"]{grid-column:1;grid-row:2;justify-self:start}
-  .nav a[href="#/order-status"]{grid-column:2;grid-row:2;justify-self:center}
-  .nav a[href="#/my-orders"]{grid-column:3;grid-row:2;justify-self:center}
-  #nav-admin{grid-column:4;grid-row:2;justify-self:end}
-  #nav-user{grid-column:5;grid-row:1;justify-self:end}
-  #nav-login,#nav-logout{grid-column:6;grid-row:1;justify-self:end;white-space:nowrap}
+  .nav-account{order:0;margin-left:auto;gap:10px;font-size:.95rem}
+  .nav-links{order:0;margin-left:0;width:100%;min-width:0;flex-wrap:nowrap;
+    gap:0;justify-content:space-between}
+  .nav-links a{flex:1 1 0;min-width:0;text-align:center;
+    font-size:.95rem;padding:8px 2px}
   .nav .hide-sm{display:none}
   .user-chip{max-width:none;padding:3px}
   .user-chip .uemail{display:none}
@@ -257,18 +291,22 @@ footer a{color:var(--text)}
 <body>
 <header>
   <div class="wrap nav">
-    <a class="logo" href="#/" aria-label="RM STUDIO 首頁"><img src="logo.png" alt="RM STUDIO"></a>
-    <nav>
+    <div class="nav-top">
+      <a class="logo" href="#/" aria-label="RM STUDIO 首頁"><img src="logo.png" alt="RM STUDIO"></a>
+      <div class="nav-account">
+        <span id="nav-user" class="user-chip" style="display:none"><span class="avatar" id="nav-avatar">R</span><span class="uemail" id="nav-user-email"></span></span>
+        <a href="#/login" id="nav-login">登入／註冊</a>
+        <a href="#/" id="nav-logout" style="display:none">登出</a>
+      </div>
+    </div>
+    <nav class="nav-links">
       <a href="#products">商品</a>
       <a href="#how" class="hide-sm">購買流程</a>
       <a href="#faq" class="hide-sm">常見問題</a>
       <a href="#/order-status">訂單查詢</a>
       <a href="#/my-orders">我的訂單</a>
       <a href="#/contact" class="hide-sm">聯絡我們</a>
-      <a href="#/login" id="nav-login">登入／註冊</a>
       <a href="#/admin" id="nav-admin" style="display:none">後台</a>
-      <span id="nav-user" class="user-chip" style="display:none"><span class="avatar" id="nav-avatar">R</span><span class="uemail" id="nav-user-email"></span></span>
-      <a href="#/" id="nav-logout" style="display:none">登出</a>
     </nav>
   </div>
   <div id="verify-banner">你的 Email 尚未驗證，請至信箱點擊驗證連結。<button class="btn small ghost" id="verify-resend" type="button">重新寄送驗證信</button></div>
@@ -704,9 +742,57 @@ footer a{color:var(--text)}
         <label for="admin-token">ADMIN_TOKEN（備援，管理員帳號登入時免填）</label>
         <input type="text" id="admin-token" autocomplete="off" placeholder="貼上管理員 Token">
         <div class="msg" id="admin-msg" role="alert"></div>
-        <button class="btn" type="submit">載入訂單</button>
+        <button class="btn" type="submit">載入後台</button>
       </form>
-      <div id="admin-bulk" class="admin-section">
+      <div class="admin-tabs" role="tablist">
+        <button type="button" data-admin-tab="overview" class="on">總覽</button>
+        <button type="button" data-admin-tab="orders">訂單</button>
+        <button type="button" data-admin-tab="inventory">庫存帳號</button>
+        <button type="button" data-admin-tab="import">匯入</button>
+      </div>
+      <div id="admin-panel-overview" class="admin-panel on">
+        <div id="admin-stats"><p class="sub">載入後顯示統計（今日／本月營收、待確認、各商品庫存）。</p></div>
+      </div>
+      <div id="admin-panel-orders" class="admin-panel">
+        <div id="admin-orders"></div>
+      </div>
+      <div id="admin-panel-inventory" class="admin-panel">
+        <div class="inv-filters">
+          <div><label for="inv-product">商品</label>
+            <select id="inv-product">
+              <option value="">全部商品</option>
+              <option value="cpm2-300">CPM2 標準版 NT$300</option>
+              <option value="cpm2-500">CPM2 推薦版 NT$500</option>
+              <option value="carx-street">CarX Street</option>
+            </select></div>
+          <div><label for="inv-status">狀態</label>
+            <select id="inv-status">
+              <option value="">全部狀態</option>
+              <option value="available">可用</option>
+              <option value="reserved">保留中</option>
+              <option value="delivered">已售出</option>
+              <option value="disabled">已停用</option>
+            </select></div>
+          <div><label for="inv-q">搜尋帳號</label>
+            <input type="text" id="inv-q" placeholder="輸入帳號關鍵字"></div>
+        </div>
+        <div class="admin-toolbar">
+          <button class="btn small" id="inv-search" type="button">搜尋</button>
+          <button class="btn small ghost" id="inv-refresh" type="button">重新整理</button>
+          <button class="btn small ghost" id="inv-batch-disable" type="button">批次停用</button>
+          <button class="btn small ghost" id="inv-batch-enable" type="button">批次啟用</button>
+          <button class="btn small danger" id="inv-batch-delete" type="button">批次刪除</button>
+        </div>
+        <div class="msg" id="inv-msg" role="alert"></div>
+        <div id="admin-inventory"><p class="sub">載入後顯示庫存帳號（密碼預設遮罩，點「顯示密碼」才向伺服器取得）。</p></div>
+        <div class="admin-toolbar" style="margin-top:16px">
+          <button class="btn small ghost" id="inv-prev" type="button">上一頁</button>
+          <span id="inv-page-info" class="sub" style="margin:0;align-self:center"></span>
+          <button class="btn small ghost" id="inv-next" type="button">下一頁</button>
+        </div>
+      </div>
+      <div id="admin-panel-import" class="admin-panel">
+      <div id="admin-bulk">
         <h3 style="margin:0 0 6px">CPM2 庫存批量匯入</h3>
         <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code>、<code>account----password</code> 或 <code>account : password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
         <label for="bulk-product">匯入商品</label>
@@ -724,9 +810,36 @@ footer a{color:var(--text)}
           <button class="btn small" id="bulk-import" type="button">匯入庫存</button>
         </p>
       </div>
-      <div id="admin-orders" class="admin-section"></div>
+      </div>
     </div>
   </div></section>
+  <div class="modal-overlay" id="inv-edit-overlay">
+    <div class="modal-box">
+      <h3 style="margin:0 0 4px">編輯庫存帳號</h3>
+      <p class="sub" style="margin-bottom:6px">保留中／已售出的帳號不可編輯。改帳號會重新檢查同商品是否重複。</p>
+      <input type="hidden" id="inv-edit-id">
+      <label for="inv-edit-account">帳號</label>
+      <input type="text" id="inv-edit-account" autocomplete="off">
+      <label for="inv-edit-password">密碼</label>
+      <input type="text" id="inv-edit-password" autocomplete="off">
+      <label for="inv-edit-product">所屬商品</label>
+      <select id="inv-edit-product">
+        <option value="cpm2-300">CPM2 成品號・標準版 NT$300</option>
+        <option value="cpm2-500">CPM2 成品號・推薦版 NT$500</option>
+        <option value="carx-street">CarX Street 手機版</option>
+      </select>
+      <label for="inv-edit-disabled">狀態</label>
+      <select id="inv-edit-disabled">
+        <option value="0">啟用（可販售）</option>
+        <option value="1">停用（不可被抽取）</option>
+      </select>
+      <div class="msg" id="inv-edit-msg" role="alert"></div>
+      <div class="admin-actions">
+        <button class="btn small" id="inv-edit-save" type="button">儲存</button>
+        <button class="btn small ghost" id="inv-edit-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <footer>
@@ -743,7 +856,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.12-6</div>
+    <div class="version">v2026.12.12-8</div>
   </div>
 </footer>
 
@@ -915,7 +1028,7 @@ await checkAdmin();
 updateAuthUI();
 const path = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
 if (path === 'my-orders') loadMyOrders();
-if (path === 'admin' && isAdminUser) loadAdminOrders();
+if (path === 'admin' && isAdminUser) loadAdminAll();
 });
 }
 async function checkAdmin() {
@@ -1112,7 +1225,7 @@ if (view === 'delivery') loadDelivery();
 if (view === 'order-status') prefillStatus();
 if (view === 'my-orders') loadMyOrders();
 if (view === 'login') updateAuthUI();
-if (view === 'admin') { updateAuthUI(); if (isAdminUser) loadAdminOrders(); }
+if (view === 'admin') { updateAuthUI(); if (isAdminUser) loadAdminAll(); }
 if (view!== 'home') window.scrollTo({ top: 0});
 }
 window.addEventListener('hashchange', route);
@@ -1626,7 +1739,160 @@ async function submitAdmin(ev) {
 ev.preventDefault();
 const token = $('#admin-token').value.trim();
 if (token) sessionStorage.setItem('rm-admin-token', token);
-await loadAdminOrders();
+await loadAdminAll();
+}
+async function loadAdminAll() {
+await Promise.all([loadAdminStats(), loadAdminOrders(), loadAdminInventory()]);
+}
+function switchAdminTab(name) {
+$$('[data-admin-tab]').forEach((b) => b.classList.toggle('on', b.dataset.adminTab === name));
+['overview', 'orders', 'inventory', 'import'].forEach((t) =>
+$('#admin-panel-' + t).classList.toggle('on', t === name));
+}
+const INV_STATUS_TEXT = { available: '可用', reserved: '保留中', delivered: '已售出', disabled: '已停用' };
+async function adminFetch(path, opts) {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + path, {
+...(opts || {}), headers: await adminHeaders((opts || {}).headers),
+});
+const data = await res.json().catch(() => ({}));
+return { res, data };
+}
+async function loadAdminStats() {
+const box = $('#admin-stats');
+if (demoMode) { box.innerHTML = '<p class="sub">示範模式不顯示統計。</p>'; return; }
+try {
+const { res, data } = await adminFetch('/api/admin/stats');
+if (!res.ok) { box.innerHTML = '<p class="sub">統計載入失敗（請確認管理員登入）。</p>'; return; }
+const st = data.stats;
+const card = (k, v, sub) => '<div class="stat-card"><div class="k">' + k
++ '</div><div class="v">' + v + '</div><div class="s">' + (sub || '') + '</div></div>';
+const maxRev = Math.max(1, ...st.last7Days.map((d) => d.revenue));
+const bars = st.last7Days.map((d) => '<div class="bar-row"><span>' + escHtml(d.date)
++ '（' + d.orders + ' 單）</span><div class="bar-track"><div class="bar-fill" style="width:'
++ Math.round(d.revenue / maxRev * 100) + '%"></div></div><span>' + nt(d.revenue) + '</span></div>').join('');
+const stockRows = st.stock.map((x) => '<div class="bar-row"><span>'
++ escHtml(x.name + '・' + x.variantLabel) + '</span><div class="bar-track"><div class="bar-fill" style="width:'
++ (x.total ? Math.round(x.available / x.total * 100) : 0) + '%"></div></div><span>可用 '
++ x.available + '</span></div><div class="sub" style="margin:0 0 10px">保留中 ' + x.reserved
++ '｜已售出 ' + x.delivered + '｜已停用 ' + x.disabled + '｜總計 ' + x.total + '</div>').join('');
+box.innerHTML = '<div class="stat-grid">'
++ card('今日訂單', st.todayOrders, '今日營收 ' + nt(st.todayRevenue))
++ card('今日營收', nt(st.todayRevenue), '已確認／已交付')
++ card('本月營收', nt(st.monthRevenue), '本月訂單 ' + st.monthOrders)
++ card('總營收', nt(st.totalRevenue), '總訂單 ' + st.totalOrders)
++ card('待確認', st.awaitingConfirmation, '客服處理中 ' + st.procuring)
++ card('已交付', st.delivered, '會員訂單 ' + st.memberOrders + '｜會員 ' + st.members)
++ '</div><h3>近 7 日營收</h3>' + bars + '<h3 style="margin-top:24px">各商品庫存</h3>' + stockRows;
+} catch { box.innerHTML = '<p class="sub">連不上商店伺服器。</p>'; }
+}
+let invPage = 1, invTotalPages = 1;
+async function loadAdminInventory() {
+const box = $('#admin-inventory');
+if (demoMode) { box.innerHTML = '<p class="sub">示範模式不顯示庫存帳號。</p>'; return; }
+const params = new URLSearchParams({ page: String(invPage), pageSize: '50' });
+if ($('#inv-product').value) params.set('product', $('#inv-product').value);
+if ($('#inv-status').value) params.set('status', $('#inv-status').value);
+if ($('#inv-q').value.trim()) params.set('q', $('#inv-q').value.trim());
+try {
+const { res, data } = await adminFetch('/api/admin/inventory?' + params.toString());
+if (!res.ok) {
+showMsg('#inv-msg', res.status === 401 ? '權限不足：請用管理員帳號登入，或確認 ADMIN_TOKEN。'
+: '庫存載入失敗，請稍後再試。', 'err');
+return;
+}
+$('#inv-msg').className = 'msg';
+invTotalPages = data.totalPages;
+$('#inv-page-info').textContent = '第 ' + data.page + ' / ' + data.totalPages + ' 頁・共 ' + data.total + ' 筆';
+$('#inv-prev').disabled = data.page <= 1;
+$('#inv-next').disabled = data.page >= data.totalPages;
+box.innerHTML = data.items.length ? data.items.map((it) => {
+const p = PRODUCTS[it.productId];
+const locked = it.status === 'reserved' || it.status === 'delivered';
+return '<div class="inv-row"><div class="top">'
++ '<input type="checkbox" data-inv-check="' + escHtml(it.id) + '" aria-label="勾選">'
++ '<span class="acct">' + escHtml(it.account) + '</span>'
++ '<span class="pill ' + escHtml(it.status) + '">' + (INV_STATUS_TEXT[it.status] || it.status) + '</span></div>'
++ '<div class="meta">' + escHtml(p ? p.name + '・' + p.variant : it.productId)
++ '<br>密碼：<span data-inv-pw="' + escHtml(it.id) + '">' + escHtml(it.passwordMasked) + '</span>'
++ '<br>建立：' + new Date(it.createdAt).toLocaleString('zh-TW') + '</div>'
++ '<div class="admin-actions">'
++ '<button class="btn small ghost" data-inv-reveal="' + escHtml(it.id) + '" type="button">顯示密碼</button>'
++ (locked ? '' : '<button class="btn small ghost" data-inv-edit="' + escHtml(it.id) + '" type="button">編輯</button>'
++ '<button class="btn small ghost" data-inv-toggle="' + escHtml(it.id) + '" data-disabled="'
++ (it.disabled ? '0' : '1') + '" type="button">' + (it.disabled ? '啟用' : '停用') + '</button>'
++ '<button class="btn small danger" data-inv-delete="' + escHtml(it.id) + '" type="button">刪除</button>')
++ '</div></div>';
+}).join('') : '<p class="sub">沒有符合條件的庫存帳號。</p>';
+bindInventoryButtons();
+} catch { showMsg('#inv-msg', '連不上商店伺服器。', 'err'); }
+}
+function bindInventoryButtons() {
+$$('[data-inv-reveal]').forEach((btn) => btn.addEventListener('click', async () => {
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(btn.dataset.invReveal));
+if (!res.ok) { showMsg('#inv-msg', '取得密碼失敗。', 'err'); return; }
+const el = document.querySelector('[data-inv-pw="' + btn.dataset.invReveal + '"]');
+if (el) el.textContent = data.item.password;
+btn.textContent = '已顯示';
+}));
+$$('[data-inv-edit]').forEach((btn) => btn.addEventListener('click', () => openInvEdit(btn.dataset.invEdit)));
+$$('[data-inv-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(btn.dataset.invToggle), {
+method: 'PATCH', headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ disabled: btn.dataset.disabled === '1' }),
+});
+if (!res.ok) { showMsg('#inv-msg', '操作失敗：' + (data.message || data.error || res.status), 'err'); return; }
+await Promise.all([loadAdminInventory(), loadAdminStats()]);
+}));
+$$('[data-inv-delete]').forEach((btn) => btn.addEventListener('click', async () => {
+if (!confirm('確定刪除這個庫存帳號？刪除後無法復原。')) return;
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(btn.dataset.invDelete),
+{ method: 'DELETE' });
+if (!res.ok) { showMsg('#inv-msg', '刪除失敗：' + (data.message || data.error || res.status), 'err'); return; }
+await Promise.all([loadAdminInventory(), loadAdminStats()]);
+}));
+}
+async function openInvEdit(id) {
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(id));
+if (!res.ok) { showMsg('#inv-msg', '載入帳號失敗。', 'err'); return; }
+$('#inv-edit-id').value = data.item.id;
+$('#inv-edit-account').value = data.item.account;
+$('#inv-edit-password').value = data.item.password;
+$('#inv-edit-product').value = data.item.productId;
+$('#inv-edit-disabled').value = data.item.disabled ? '1' : '0';
+$('#inv-edit-msg').className = 'msg';
+$('#inv-edit-overlay').classList.add('on');
+}
+async function saveInvEdit() {
+const id = $('#inv-edit-id').value;
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(id), {
+method: 'PATCH', headers: { 'content-type': 'application/json' },
+body: JSON.stringify({
+account: $('#inv-edit-account').value.trim(),
+password: $('#inv-edit-password').value,
+productId: $('#inv-edit-product').value,
+disabled: $('#inv-edit-disabled').value === '1',
+}),
+});
+if (!res.ok) {
+showMsg('#inv-edit-msg', '儲存失敗：' + (data.message || data.error || res.status), 'err');
+return;
+}
+$('#inv-edit-overlay').classList.remove('on');
+showMsg('#inv-msg', '已儲存：' + data.item.account, 'ok');
+await Promise.all([loadAdminInventory(), loadAdminStats()]);
+}
+async function invBatch(action) {
+const ids = $$('[data-inv-check]').filter((c) => c.checked).map((c) => c.dataset.invCheck);
+if (!ids.length) { showMsg('#inv-msg', '請先勾選要操作的帳號。', 'err'); return; }
+if (action === 'delete' && !confirm('確定批次刪除勾選的 ' + ids.length + ' 個帳號？')) return;
+const { res, data } = await adminFetch('/api/admin/inventory/batch', {
+method: 'POST', headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ action, ids }),
+});
+if (!res.ok) { showMsg('#inv-msg', '批次操作失敗。', 'err'); return; }
+showMsg('#inv-msg', '批次操作完成：成功 ' + data.done + ' 筆'
++ (data.skipped.length ? '，略過 ' + data.skipped.length + ' 筆（保留中／已售出不可操作）' : ''), 'ok');
+await Promise.all([loadAdminInventory(), loadAdminStats()]);
 }
 async function loadAdminOrders() {
 const box = $('#admin-orders');
@@ -1912,6 +2178,7 @@ body: JSON.stringify({ productId: $('#bulk-product').value, text }),
 });
 const data = await res.json().catch(() => ({}));
 if (!res.ok) throw new Error(data.message || data.error || 'import failed');
+loadAdminInventory(); loadAdminStats();
 showMsg('#bulk-msg', '匯入完成：新增 ' + data.added + ' 筆，批次內重複 '
 + data.duplicatesInBatch + ' 筆，與現有庫存重複 ' + data.duplicatesExisting
 + ' 筆，格式不正確 ' + data.invalid + ' 筆。', 'ok');
@@ -1973,6 +2240,24 @@ location.hash = '#/delivery?token=DEMO'; route();
 }
 });
 $('#admin-form').addEventListener('submit', submitAdmin);
+$$('[data-admin-tab]').forEach((b) =>
+b.addEventListener('click', () => switchAdminTab(b.dataset.adminTab)));
+$('#inv-search').addEventListener('click', () => { invPage = 1; loadAdminInventory(); });
+$('#inv-q').addEventListener('keydown', (ev) => {
+if (ev.key === 'Enter') { ev.preventDefault(); invPage = 1; loadAdminInventory(); } });
+$('#inv-product').addEventListener('change', () => { invPage = 1; loadAdminInventory(); });
+$('#inv-status').addEventListener('change', () => { invPage = 1; loadAdminInventory(); });
+$('#inv-refresh').addEventListener('click', loadAdminInventory);
+$('#inv-prev').addEventListener('click', () => { if (invPage > 1) { invPage--; loadAdminInventory(); } });
+$('#inv-next').addEventListener('click', () => { if (invPage < invTotalPages) { invPage++; loadAdminInventory(); } });
+$('#inv-batch-delete').addEventListener('click', () => invBatch('delete'));
+$('#inv-batch-disable').addEventListener('click', () => invBatch('disable'));
+$('#inv-batch-enable').addEventListener('click', () => invBatch('enable'));
+$('#inv-edit-save').addEventListener('click', saveInvEdit);
+$('#inv-edit-cancel').addEventListener('click', () =>
+$('#inv-edit-overlay').classList.remove('on'));
+$('#inv-edit-overlay').addEventListener('click', (ev) => {
+if (ev.target === ev.currentTarget) ev.currentTarget.classList.remove('on'); });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#auth-google').addEventListener('click', googleSignIn);
 $('#auth-tab-login').addEventListener('click', () => setAuthMode('login'));
