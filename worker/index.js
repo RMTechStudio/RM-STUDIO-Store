@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-4)
+// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-5)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -6,21 +6,21 @@
 //   POST /api/orders/:id/proof-image     buyer uploads 匯款明細截圖 / Apple 序號照片 (private R2, order token)
 //   POST /api/orders/:id/payment-proof   buyer submits 匯款姓名/末五碼/金額/時間 or Apple 手打序號 (encrypted);
 //                                        rejected unless the proof image was uploaded first
-//   POST /api/admin/orders/:id/confirm   (ADMIN_TOKEN) 確認收款 -> claim item -> delivery token
-//   POST /api/admin/orders/:id/reject    (ADMIN_TOKEN) 取消/拒絕 -> release reservation
+//   POST /api/admin/orders/:id/confirm   (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) 確認收款 -> claim item -> delivery token
+//   POST /api/admin/orders/:id/reject    (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) 取消/拒絕 -> release reservation
 //   POST /api/payments/newebpay/notify   [未啟用/future] gateway webhook, dormant until NewebPay is enabled
 //   GET  /api/orders/:id/status?email=   buyer polls status / retrieves delivery link
 //   GET  /api/delivery/:token            one-time reveal of the delivered payload
 //   GET  /api/products                   catalog + live stock counts
-//   POST /api/admin/inventory            (ADMIN_TOKEN) add encrypted inventory
-//   POST /api/admin/inventory/bulk       (ADMIN_TOKEN) bulk import account/password lines, deduped
-//   POST /api/admin/orders/:id/fulfill   (ADMIN_TOKEN) made-to-order: paste per-order payload -> delivery link
-//   GET  /api/admin/orders               (ADMIN_TOKEN) recent orders
-//   GET  /api/admin/stock                (ADMIN_TOKEN) stock counts
-//   POST /api/admin/expire               (ADMIN_TOKEN) release expired reservations
-//   GET  /api/admin/proof-uploads/:id    (ADMIN_TOKEN) stream private proof image
-//   DELETE /api/admin/proof-uploads/:id  (ADMIN_TOKEN) delete proof image + metadata
-//   POST /api/admin/proof-cleanup        (ADMIN_TOKEN) delete proof images past delete_after
+//   POST /api/admin/inventory            (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) add encrypted inventory
+//   POST /api/admin/inventory/bulk       (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) bulk import account/password lines, deduped
+//   POST /api/admin/orders/:id/fulfill   (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) made-to-order: paste per-order payload -> delivery link
+//   GET  /api/admin/orders               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) recent orders
+//   GET  /api/admin/stock                (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stock counts
+//   POST /api/admin/expire               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) release expired reservations
+//   GET  /api/admin/proof-uploads/:id    (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stream private proof image
+//   DELETE /api/admin/proof-uploads/:id  (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) delete proof image + metadata
+//   POST /api/admin/proof-cleanup        (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) delete proof images past delete_after
 //
 // Secrets come ONLY from env (wrangler secret / .dev.vars). Nothing real is
 // hard-coded here. See ../.dev.vars.example and ../../README.md.
@@ -1103,15 +1103,41 @@ async function handleOrderStatus(env, orderId, email) {
 
 // ------------------------------------------------------------------- admin
 
-function isAdmin(env, request) {
-  if (!env.ADMIN_TOKEN) return false;
+function adminEmails(env) {
+  return String(env.ADMIN_EMAILS || '').split(',')
+    .map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
+// Admin auth: legacy ADMIN_TOKEN bearer, or a Firebase ID token whose
+// verified email is listed in env.ADMIN_EMAILS (comma-separated).
+async function adminIdentity(env, request, now) {
   const header = request.headers.get('authorization') || '';
-  return header === `Bearer ${env.ADMIN_TOKEN}`;
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return null;
+  if (env.ADMIN_TOKEN && token === env.ADMIN_TOKEN) return { via: 'token' };
+  const emails = adminEmails(env);
+  if (!emails.length || !env.FIREBASE_PROJECT_ID) return null;
+  try {
+    const user = await verifyFirebaseIdToken(token, env, now);
+    if (user.emailVerified && emails.includes(user.email)) {
+      return { via: 'firebase', email: user.email, uid: user.uid };
+    }
+  } catch { /* not a valid Firebase token */ }
+  return null;
 }
 
 async function handleAdmin(env, request, path, now) {
-  if (!env.ADMIN_TOKEN) return json({ error: 'admin_not_configured' }, 503);
-  if (!isAdmin(env, request)) return json({ error: 'unauthorized' }, 401);
+  if (path === '/api/admin/me' && request.method === 'GET') {
+    const identity = await adminIdentity(env, request, now);
+    return json({ admin: Boolean(identity), via: identity?.via || null,
+      email: identity?.email || null });
+  }
+  if (!env.ADMIN_TOKEN && !adminEmails(env).length) {
+    return json({ error: 'admin_not_configured' }, 503);
+  }
+  if (!(await adminIdentity(env, request, now))) {
+    return json({ error: 'unauthorized' }, 401);
+  }
 
   if (path === '/api/admin/inventory/bulk' && request.method === 'POST') {
     // Bulk import (CPM2 thousands of accounts): paste/upload lines of
