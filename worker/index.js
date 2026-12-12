@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-7)
+// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-9)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -18,9 +18,9 @@
 //   GET  /api/admin/orders               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) recent orders
 //   GET  /api/admin/stock                (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stock counts
 //   GET  /api/admin/stats                (admin) 總覽統計 (台北時間今日/本月營收、待確認、庫存)
-//   GET  /api/admin/inventory            (admin) 庫存帳號分頁/篩選/搜尋 (密碼遮罩)
-//   GET  /api/admin/inventory/:id        (admin) 單筆完整帳密 (顯示密碼/編輯用)
-//   PATCH /api/admin/inventory/:id       (admin) 編輯帳密/商品、停用/啟用
+//   GET  /api/admin/inventory            (admin) 庫存帳號分頁/篩選/搜尋 (密碼遮罩; 已售出/保留中附購買者與訂單)
+//   GET  /api/admin/inventory/:id        (admin) 單筆完整帳密 (顯示密碼/編輯用; 附購買者與訂單)
+//   PATCH /api/admin/inventory/:id       (admin) 編輯帳密/商品、停用/啟用、問題標示 problem/note (任何狀態可標)
 //   DELETE /api/admin/inventory/:id      (admin) 刪除 (保留中/已售出不可刪)
 //   POST /api/admin/inventory/batch      (admin) 批次刪除/停用/啟用
 //   POST /api/admin/expire               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) release expired reservations
@@ -316,6 +316,25 @@ async function hasDisabledColumn(env, now = Date.now()) {
 // SQL fragment excluding disabled rows ('' before migration).
 async function notDisabledSql(env, now) {
   return (await hasDisabledColumn(env, now)) ? ' AND COALESCE(disabled, 0) = 0' : '';
+}
+
+// ------------------------------------------- inventory problem flag + note
+// Admins can flag any inventory item (including delivered/reserved) as
+// 「有問題」with a free-text note, e.g. a sold account the buyer reported
+// broken. Columns come from migration-inventory-note.sql; code probes for
+// them (cached 60s) so listing/stats keep working before the migration,
+// while flagging then returns 503 migration_required instead of crashing.
+const problemColumnsCache = new WeakMap(); // per-DB probe cache
+async function hasProblemColumns(env, now = Date.now()) {
+  const cached = problemColumnsCache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare('SELECT problem, note FROM inventory_items LIMIT 1').first();
+    value = true;
+  } catch { value = false; }
+  problemColumnsCache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
 }
 
 // Inventory payloads are JSON {account,password}; tolerate legacy plain text.
@@ -1232,17 +1251,22 @@ async function handleAdminStats(env, now) {
   for (const day of stats.last7Days) delete day.start;
 
   const hasDisabled = await hasDisabledColumn(env, now);
+  const hasProblem = await hasProblemColumns(env, now);
   const { results: invRows } = await env.DB.prepare(
-    hasDisabled
-      ? 'SELECT product_id, status, disabled FROM inventory_items /*stats-inv*/'
-      : 'SELECT product_id, status, 0 AS disabled FROM inventory_items /*stats-inv*/'
+    `SELECT product_id, status,
+            ${hasDisabled ? 'disabled' : '0 AS disabled'},
+            ${hasProblem ? 'problem' : '0 AS problem'}
+       FROM inventory_items /*stats-inv*/`
   ).all();
   const stock = {};
+  stats.problemItems = 0;
   for (const row of invRows) {
     const s = stock[row.product_id] || (stock[row.product_id] = {
-      productId: row.product_id, available: 0, reserved: 0, delivered: 0, disabled: 0, total: 0,
+      productId: row.product_id, available: 0, reserved: 0, delivered: 0,
+      disabled: 0, problem: 0, total: 0,
     });
     s.total++;
+    if (row.problem) { s.problem++; stats.problemItems++; }
     if (row.disabled) s.disabled++;
     else if (s[row.status] !== undefined) s[row.status]++;
   }
@@ -1253,7 +1277,7 @@ async function handleAdminStats(env, now) {
     .filter((p) => !isMadeToOrder(p))
     .map((p) => ({
       productId: p.id, name: p.name, variantLabel: p.variant_label,
-      ...(stock[p.id] || { available: 0, reserved: 0, delivered: 0, disabled: 0, total: 0 }),
+      ...(stock[p.id] || { available: 0, reserved: 0, delivered: 0, disabled: 0, problem: 0, total: 0 }),
     }));
   stats.generatedAt = now;
   return json({ stats });
@@ -1261,19 +1285,59 @@ async function handleAdminStats(env, now) {
 
 function inventoryView(row, payload, reveal) {
   const disabled = Boolean(row.disabled);
+  // Buyer info for reserved/delivered items, joined from orders/deliveries
+  // (delivered_order_id / reserved_order_id written at claim/reserve time).
+  const buyer = row.buyer_order_id ? {
+    orderId: row.buyer_order_id,
+    orderNo: row.buyer_order_no || null, // merchant_order_no, e.g. RM…
+    email: row.buyer_email || null,
+    contact: row.buyer_contact || '',
+    orderStatus: row.buyer_order_status || null,
+    amountTwd: row.buyer_total_twd ?? null,
+    orderCreatedAt: row.buyer_order_created_at ?? null,
+    paidAt: row.buyer_paid_at ?? null,
+    deliveredAt: row.buyer_delivered_at ?? row.buyer_paid_at ?? null,
+  } : null;
   return {
     id: row.id,
     productId: row.product_id,
     status: disabled ? 'disabled' : row.status,
     rawStatus: row.status,
     disabled,
+    problem: Boolean(row.problem),
+    note: row.note || '',
     account: payload.account,
     password: reveal ? payload.password : null,
     passwordMasked: '••••••••',
     reservedOrderId: row.reserved_order_id || null,
     deliveredOrderId: row.delivered_order_id || null,
+    buyer,
     createdAt: row.created_at,
   };
+}
+
+// Inventory SELECT with buyer join. Aliases match inventoryView's buyer_*
+// fields. Delivery row is a fallback link if delivered_order_id is missing
+// on legacy rows.
+function inventorySelectSql(hasDisabled, hasProblem, whereSql, tailSql) {
+  return `SELECT i.id, i.product_id, i.status,
+            ${hasDisabled ? 'i.disabled' : '0 AS disabled'},
+            ${hasProblem ? 'i.problem, i.note' : '0 AS problem, NULL AS note'},
+            i.payload_enc, i.payload_iv, i.account_hash, i.reserved_order_id,
+            i.delivered_order_id, i.created_at,
+            o.id AS buyer_order_id, o.merchant_order_no AS buyer_order_no,
+            o.email AS buyer_email, o.contact AS buyer_contact,
+            o.status AS buyer_order_status, o.total_twd AS buyer_total_twd,
+            o.created_at AS buyer_order_created_at, o.paid_at AS buyer_paid_at,
+            d.created_at AS buyer_delivered_at
+       FROM inventory_items i
+       LEFT JOIN deliveries d ON d.inventory_item_id = i.id
+       LEFT JOIN orders o ON o.id = CASE
+         WHEN i.status = 'delivered'
+           THEN COALESCE(i.delivered_order_id, d.order_id)
+         WHEN i.status = 'reserved' THEN i.reserved_order_id
+         ELSE NULL END
+      WHERE ${whereSql} ${tailSql}`;
 }
 
 async function decryptInventoryRow(env, row) {
@@ -1286,11 +1350,9 @@ async function decryptInventoryRow(env, row) {
 
 async function loadInventoryItem(env, id, now) {
   const hasDisabled = await hasDisabledColumn(env, now);
+  const hasProblem = await hasProblemColumns(env, now);
   return env.DB.prepare(
-    `SELECT id, product_id, status, ${hasDisabled ? 'disabled' : '0 AS disabled'},
-            payload_enc, payload_iv, account_hash, reserved_order_id,
-            delivered_order_id, created_at
-       FROM inventory_items WHERE id = ? /*inv-one*/`
+    `${inventorySelectSql(hasDisabled, hasProblem, 'i.id = ?', '')} /*inv-one*/`
   ).bind(id).first();
 }
 
@@ -1302,39 +1364,43 @@ async function handleAdminInventoryList(env, request, now) {
   const page = Math.max(1, Math.floor(Number(url.searchParams.get('page') || 1)) || 1);
   const pageSize = Math.min(100, Math.max(1,
     Math.floor(Number(url.searchParams.get('pageSize') || 50)) || 50));
-  if (status && !['available', 'reserved', 'delivered', 'disabled'].includes(status)) {
+  if (status && !['available', 'reserved', 'delivered', 'disabled', 'problem'].includes(status)) {
     return json({ error: 'invalid_status' }, 400);
   }
   const hasDisabled = await hasDisabledColumn(env, now);
-  if (status === 'disabled' && !hasDisabled) {
+  const hasProblem = await hasProblemColumns(env, now);
+  if ((status === 'disabled' && !hasDisabled) || (status === 'problem' && !hasProblem)) {
     return json({ items: [], total: 0, page, pageSize, totalPages: 1 });
   }
   const where = ['1=1'];
   const params = [];
-  if (product) { where.push('product_id = ?'); params.push(product); }
-  if (status === 'disabled') where.push('COALESCE(disabled, 0) = 1');
+  if (product) { where.push('i.product_id = ?'); params.push(product); }
+  if (status === 'disabled') where.push('COALESCE(i.disabled, 0) = 1');
+  else if (status === 'problem') where.push('COALESCE(i.problem, 0) = 1');
   else if (status) {
-    where.push('status = ?'); params.push(status);
-    if (hasDisabled) where.push('COALESCE(disabled, 0) = 0');
+    where.push('i.status = ?'); params.push(status);
+    if (hasDisabled) where.push('COALESCE(i.disabled, 0) = 0');
   }
   const whereSql = where.join(' AND ');
-  const cols = `id, product_id, status, ${hasDisabled ? 'disabled' : '0 AS disabled'},
-    payload_enc, payload_iv, reserved_order_id, delivered_order_id, created_at`;
 
   if (q) {
     // Search: account is encrypted, so decrypt candidates (product/status
-    // already filtered in SQL) and substring-match in the Worker. A few
-    // thousand rows decrypt in well under a second; capped at 20000.
+    // already filtered in SQL) and substring-match in the Worker; buyer
+    // email / order no / note match too. A few thousand rows decrypt in
+    // well under a second; capped at 20000.
     const { results } = await env.DB.prepare(
-      `SELECT ${cols} FROM inventory_items WHERE ${whereSql}
-        ORDER BY created_at DESC, id DESC LIMIT 20000 /*inv-list*/`
+      `${inventorySelectSql(hasDisabled, hasProblem, whereSql,
+        'ORDER BY i.created_at DESC, i.id DESC LIMIT 20000')} /*inv-list*/`
     ).bind(...params).all();
     const matched = [];
     for (let i = 0; i < results.length; i += 100) {
       const chunk = results.slice(i, i + 100);
       const payloads = await Promise.all(chunk.map((r) => decryptInventoryRow(env, r)));
       chunk.forEach((row, j) => {
-        if (payloads[j].account.toLowerCase().includes(q) || row.id.toLowerCase().includes(q)) {
+        const haystack = [payloads[j].account, row.id, row.note || '',
+          row.buyer_email || '', row.buyer_order_no || '']
+          .join('\n').toLowerCase();
+        if (haystack.includes(q)) {
           matched.push(inventoryView(row, payloads[j], false));
         }
       });
@@ -1347,12 +1413,12 @@ async function handleAdminInventoryList(env, request, now) {
   }
 
   const countRow = await env.DB.prepare(
-    `SELECT COUNT(*) AS c FROM inventory_items WHERE ${whereSql} /*inv-count*/`
+    `SELECT COUNT(*) AS c FROM inventory_items i WHERE ${whereSql} /*inv-count*/`
   ).bind(...params).first();
   const total = countRow?.c ?? 0;
   const { results } = await env.DB.prepare(
-    `SELECT ${cols} FROM inventory_items WHERE ${whereSql}
-      ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ? /*inv-list*/`
+    `${inventorySelectSql(hasDisabled, hasProblem, whereSql,
+      'ORDER BY i.created_at DESC, i.id DESC LIMIT ? OFFSET ?')} /*inv-list*/`
   ).bind(...params, pageSize, (page - 1) * pageSize).all();
   const items = [];
   for (const row of results) {
@@ -1371,10 +1437,32 @@ async function patchInventoryItem(env, id, body, now) {
   const wantsEnable = body.disabled === false || body.status === 'available';
   const editsPayload = body.account !== undefined || body.password !== undefined
     || body.productId !== undefined;
+  // Problem flag + note can be set on ANY status (incl. delivered/reserved)
+  // and don't loosen the account-edit lock below.
+  const editsProblem = body.problem !== undefined || body.note !== undefined;
+  if (body.problem !== undefined
+      && ![true, false, 1, 0].includes(body.problem)) {
+    return { status: 400, body: { error: 'invalid_problem', message: 'problem 須為 true 或 false。' } };
+  }
+  const note = body.note === undefined ? undefined
+    : String(body.note ?? '').trim().slice(0, 500);
   if ((editsPayload || wantsDisable) && row.status !== 'available') {
     return { status: 409, body: {
       error: 'inventory_locked',
       message: row.status === 'delivered' ? '已售出的帳號不可編輯或停用。' : '保留中的帳號不可編輯或停用。',
+    } };
+  }
+  // Migration gates up front so a combined PATCH never half-applies.
+  if ((wantsDisable || wantsEnable) && !(await hasDisabledColumn(env, now))) {
+    return { status: 503, body: {
+      error: 'migration_required',
+      message: '停用功能需先執行 migration-inventory-disabled.sql。',
+    } };
+  }
+  if (editsProblem && !(await hasProblemColumns(env, now))) {
+    return { status: 503, body: {
+      error: 'migration_required',
+      message: '問題標示需先執行 migration-inventory-note.sql。',
     } };
   }
   if (editsPayload) {
@@ -1406,15 +1494,16 @@ async function patchInventoryItem(env, id, body, now) {
     ).bind(productId, cipher.enc, cipher.iv, hash, id).run();
   }
   if (wantsDisable || wantsEnable) {
-    if (!(await hasDisabledColumn(env, now))) {
-      return { status: 503, body: {
-        error: 'migration_required',
-        message: '停用功能需先執行 migration-inventory-disabled.sql。',
-      } };
-    }
     await env.DB.prepare(
       'UPDATE inventory_items SET disabled = ? WHERE id = ? /*inv-disable*/'
     ).bind(wantsDisable ? 1 : 0, id).run();
+  }
+  if (editsProblem) {
+    const problem = body.problem === undefined
+      ? (row.problem ? 1 : 0) : (body.problem ? 1 : 0);
+    await env.DB.prepare(
+      'UPDATE inventory_items SET problem = ?, note = ? WHERE id = ? /*inv-problem*/'
+    ).bind(problem, note === undefined ? (row.note || null) : (note || null), id).run();
   }
   const updated = await loadInventoryItem(env, id, now);
   return { status: 200, body: {
