@@ -550,7 +550,7 @@ footer a{color:var(--muted)}
       </form>
       <div id="admin-bulk" style="margin-top:24px;border-top:1px dashed var(--line);padding-top:18px">
         <h3 style="margin:0 0 6px">CPM2 庫存批量匯入</h3>
-        <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code> 或 <code>account----password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
+        <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code>、<code>account----password</code> 或 <code>account : password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
         <label for="bulk-product">匯入商品</label>
         <select id="bulk-product">
           <option value="cpm2-300">CPM2 成品號・標準版 NT$300</option>
@@ -1437,6 +1437,9 @@ password = line.slice(at + 1).replace(/^"|"$/g, '').trim();
 } else if (line.includes('\t')) {
 const parts = line.split('\t');
 account = (parts[0] || '').trim(); password = parts.slice(1).join('\t').trim();
+} else if (/\s+:\s+/.test(line)) {
+const at = line.search(/\s+:\s+/);
+account = line.slice(0, at).trim(); password = line.slice(at).replace(/^\s+:\s+/, '').trim();
 }
 if (['account', '帳號', '账号'].includes(account.toLowerCase())
 && ['password', '密碼', '密码'].includes(password.toLowerCase())) continue;
