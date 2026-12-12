@@ -1515,10 +1515,12 @@ async function patchInventoryItem(env, id, body, now) {
 async function deleteInventoryItem(env, id, now) {
   const row = await loadInventoryItem(env, id, now);
   if (!row) return { status: 404, body: { error: 'inventory_not_found' } };
+  // Delivered/reserved items back order records and stay undeletable.
   if (row.status !== 'available') {
     return { status: 409, body: {
       error: 'inventory_locked',
-      message: row.status === 'delivered' ? '已售出的帳號不可刪除。' : '保留中的帳號不可刪除。',
+      message: row.status === 'delivered'
+        ? '已售出的帳號不可刪除。' : '保留中的帳號不可刪除（進行中訂單使用中）。',
     } };
   }
   await env.DB.prepare('DELETE FROM inventory_items WHERE id = ? /*inv-delete*/')
@@ -1552,7 +1554,7 @@ async function handleAdmin(env, request, path, now) {
     const action = String(body.action || '');
     const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 500) : [];
     if (!['delete', 'disable', 'enable'].includes(action) || !ids.length) {
-      return json({ error: 'invalid_batch' }, 400);
+      return json({ error: 'invalid_batch', message: '批次操作參數不正確，請先勾選帳號再操作。' }, 400);
     }
     let done = 0;
     const skipped = [];
@@ -1561,7 +1563,7 @@ async function handleAdmin(env, request, path, now) {
         ? await deleteInventoryItem(env, id, now)
         : await patchInventoryItem(env, id, { disabled: action === 'disable' }, now);
       if (r.status === 200) done++;
-      else skipped.push({ id, error: r.body.error });
+      else skipped.push({ id, error: r.body.error, message: r.body.message || r.body.error });
     }
     return json({ ok: true, action, done, skipped });
   }
