@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RM STUDIO｜CPM2 成品號・Disney+ 共享位置・CarX Street</title>
+<meta name="description" content="RM STUDIO 數位商品商店：CPM2 成品號、Disney+ 共享獨立位置（4K 高級會員、限一台裝置），銀行匯款／Apple 點數付款，CPM2 現貨自動發號、Disney+ 由客服處理交付。">
+<style>
+:root{
+  --bg:#0b0d12; --bg2:#12151d; --card:#171b25; --card2:#1d2230;
+  --line:#262d3f; --text:#f2f4f8; --muted:#9aa4b8; --accent:#ff4d2e;
+  --accent2:#ffb02e; --ok:#2ecc71; --warn:#ffb02e; --radius:16px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
+  line-height:1.6;-webkit-text-size-adjust:100%}
+a{color:var(--accent2);text-decoration:none}
+img,svg{max-width:100%}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+.checker{height:10px;background:
+  repeating-conic-gradient(#e8e8e8 0% 25%,#151515 0% 50%) 0 0/20px 10px;opacity:.85}
+header{position:sticky;top:0;z-index:50;background:rgba(11,13,18,.92);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:14px;padding:12px 0;flex-wrap:wrap}
+.logo{font-weight:900;font-size:1.25rem;letter-spacing:.06em;color:var(--text)}
+.logo span{color:var(--accent)}
+.nav nav{display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;font-size:.95rem}
+.nav nav a{color:var(--muted)}
+.nav nav a:hover{color:var(--text)}
+#demo-banner{display:none;background:linear-gradient(90deg,#7a4a00,#a86a00);
+  color:#fff3d6;text-align:center;padding:8px 12px;font-size:.92rem;font-weight:700}
+.hero{padding:44px 0 30px;background:
+  radial-gradient(700px 320px at 85% -60px,rgba(255,77,46,.35),transparent 60%),
+  radial-gradient(600px 300px at 0% 0%,rgba(255,176,46,.18),transparent 60%),
+  linear-gradient(180deg,#141824,var(--bg))}
+.hero h1{font-size:clamp(1.7rem,6vw,2.7rem);line-height:1.25;margin:0 0 12px}
+.hero h1 .hl{color:var(--accent)}
+.hero p{color:var(--muted);max-width:640px;margin:0 0 20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.badge{border:1px solid var(--line);background:var(--card);border-radius:999px;
+  padding:5px 12px;font-size:.85rem;color:var(--muted)}
+.badge b{color:var(--text)}
+.btn{display:inline-block;border:0;cursor:pointer;border-radius:12px;padding:12px 22px;
+  font-size:1rem;font-weight:800;background:linear-gradient(90deg,var(--accent),#ff7a2e);
+  color:#fff;text-align:center}
+.btn:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn.small{padding:9px 16px;font-size:.95rem}
+section{padding:34px 0}
+h2{font-size:1.45rem;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 20px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+  border-radius:var(--radius);padding:20px;position:relative}
+.card.featured{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(255,77,46,.18)}
+.tag{position:absolute;top:-11px;right:16px;background:var(--accent);color:#fff;
+  font-size:.8rem;font-weight:800;border-radius:999px;padding:3px 12px}
+.tag.soon{background:#3a4358}
+.card h3{margin:0 0 4px;font-size:1.2rem}
+.card .variant{color:var(--muted);font-size:.92rem}
+.price{font-size:2rem;font-weight:900;margin:10px 0 2px}
+.price small{font-size:.9rem;color:var(--muted);font-weight:600}
+.per{color:var(--muted);font-size:.88rem;margin-bottom:12px}
+.card ul{margin:0 0 16px;padding-left:1.15em;color:#d7dce8}
+.card ul li{margin:3px 0}
+.stock{font-size:.88rem;margin-bottom:12px;color:var(--ok)}
+.stock.out{color:var(--accent)}
+.stock.demo{color:var(--warn)}
+.warnbox{background:rgba(255,176,46,.1);border:1px solid rgba(255,176,46,.45);
+  border-radius:12px;padding:12px 14px;font-size:.93rem;margin:12px 0}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin:14px 0}
+.plan{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg2);
+  cursor:pointer;text-align:center;color:var(--text);font:inherit;width:100%}
+.plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.plan .d{font-weight:800}
+.plan .p{font-size:1.25rem;font-weight:900;color:var(--accent2)}
+.plan .m{font-size:.8rem;color:var(--muted)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;min-width:520px;background:var(--card)}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--bg2)}
+td.yes{color:var(--ok);font-weight:700}
+.steps{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.step .no{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));font-weight:900;margin-bottom:10px}
+.step h3{margin:0 0 6px;font-size:1.05rem}
+.step p{margin:0;color:var(--muted);font-size:.94rem}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 16px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:700}
+details p{color:var(--muted);margin:10px 0 2px}
+.view{display:none}
+.view.active{display:block}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:22px;max-width:680px;margin:0 auto}
+label{display:block;font-weight:700;margin:16px 0 6px}
+input[type=email],input[type=text]{width:100%;padding:12px;border-radius:10px;
+  border:1px solid var(--line);background:var(--bg2);color:var(--text);font-size:1rem}
+.payopts{display:grid;gap:10px;margin-top:6px}
+.payopt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);
+  border-radius:12px;padding:13px 14px;background:var(--bg2);cursor:pointer}
+.payopt input{margin-top:4px}
+.payopt .t{font-weight:800}
+.payopt .d{color:var(--muted);font-size:.9rem}
+.summary{border-top:1px dashed var(--line);margin-top:20px;padding-top:14px}
+.summary .row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.summary .total{font-size:1.25rem;font-weight:900;color:var(--accent2)}
+input[type=file]{width:100%;padding:12px;border-radius:10px;border:1px dashed var(--line);
+  background:var(--bg2);color:var(--text);font-size:.95rem}
+.checklist{background:var(--bg2);border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px;margin:12px 0;font-size:.93rem;color:#d7dce8}
+.checklist ul{margin:6px 0 0;padding-left:1.2em}
+.proof-preview{display:none;max-width:100%;max-height:320px;border-radius:12px;
+  border:1px solid var(--line);margin-top:10px}
+.admin-proof{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:10px}
+.admin-proof img{max-width:min(100%,360px);max-height:420px;border-radius:12px;border:1px solid var(--line)}
+.admin-proof .serialbox{font-size:1.05rem;word-break:break-all}
+textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);
+  background:var(--bg2);color:var(--text);font-size:1rem;font-family:inherit}
+textarea{min-height:110px;resize:vertical}
+.apple-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;background:var(--bg2)}
+.apple-row .rowhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.apple-row .rowhead b{font-size:1rem}
+.fulfill-box{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:18px 0;font-weight:400}
+.agree input{margin-top:5px}
+.msg{border-radius:12px;padding:13px 15px;margin:16px 0;display:none}
+.msg.err{display:block;background:rgba(255,77,46,.13);border:1px solid rgba(255,77,46,.5)}
+.msg.ok{display:block;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.5)}
+.msg.info{display:block;background:rgba(255,176,46,.1);border:1px solid rgba(255,176,46,.45)}
+.payload{background:#0a0c10;border:1px solid var(--line);border-radius:12px;
+  padding:16px;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Menlo,monospace}
+.policy{max-width:820px;margin:0 auto}
+.policy h3{margin:24px 0 8px}
+.policy p,.policy li{color:#d7dce8}
+.placeholder{color:var(--warn);font-weight:700}
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:.92rem}
+footer .links{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+footer a{color:var(--muted)}
+.version{opacity:.75}
+@media (max-width:560px){
+  .nav nav{margin-left:0}
+  .hero{padding:30px 0 22px}
+  .panel{padding:18px 14px}
+  .btn{width:100%}
+  .btn.small{width:auto}
+}
+</style>
+</head>
+<body>
+<div class="checker" aria-hidden="true"></div>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#/">RM <span>STUDIO</span></a>
+    <nav>
+      <a href="#products">商品</a>
+      <a href="#how">購買流程</a>
+      <a href="#faq">常見問題</a>
+      <a href="#/order-status">訂單查詢</a>
+      <a href="#/contact">聯絡我們</a>
+    </nav>
+  </div>
+  <div id="demo-banner">示範模式：目前為示範預覽，下單、付款確認與交付皆為模擬，不會實際收款或發出真實帳號。</div>
+</header>
+
+<main id="view-home" class="view active">
+  <div class="hero">
+    <div class="wrap">
+      <h1>遊戲成品號・影音共享位置<br><span class="hl">CPM2 現貨自動發號</span></h1>
+      <p>RM STUDIO 經營遊戲帳號多年，現在把商品搬上網站：選好商品下單，用銀行匯款或 Apple 點數付款。CPM2 成品號為現貨，客服確認收款後系統自動發號；Disney+ 共享位置付款確認後由客服處理交付，請稍候客服通知。價格、規格、保固規則全部公開標示。</p>
+      <div class="badges">
+        <span class="badge"><b>銀行匯款</b>／Apple 點數</span>
+        <span class="badge">CPM2 <b>現貨自動發號</b></span>
+        <span class="badge">Disney+ <b>客服處理交付</b></span>
+        <span class="badge">期限內<b>非人為問題免費補號</b></span>
+        <span class="badge">客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener"><b>Facebook 私訊</b></a>（客服時間內處理）</span>
+      </div>
+      <a class="btn" href="#products">看商品與價格</a>
+    </div>
+  </div>
+
+  <section id="products">
+    <div class="wrap">
+      <h2>商品與售價</h2>
+      <p class="sub">所有價格為新台幣（NT$）。付款方式：銀行匯款、Apple 點數。CPM2 現貨自動發號；Disney+ 付款確認後由客服處理交付，請稍候客服通知。</p>
+      <div class="grid">
+        <article class="card">
+          <h3>CPM2 成品號</h3>
+          <div class="variant">標準版</div>
+          <div class="price">NT$300</div>
+          <div class="per">一次付款，帳號歸你</div>
+          <ul>
+            <li>5,000 萬綠鈔、300 C 幣</li>
+            <li>14–20 台隨機車輛，可正常線上交易</li>
+            <li>皇冠等級、警燈</li>
+            <li>20 格車位、氣壓懸吊</li>
+            <li>車身顏色材質、所有輪框</li>
+            <li>3 個房子、人物動作與衣服</li>
+          </ul>
+          <div class="stock" data-stock-for="cpm2-300">現貨自動發號・庫存查詢中…</div>
+          <button class="btn" data-buy="cpm2-300">立即購買</button>
+        </article>
+
+        <article class="card featured">
+          <span class="tag">推薦</span>
+          <h3>CPM2 成品號</h3>
+          <div class="variant">推薦版・金幣大幅升級</div>
+          <div class="price">NT$500</div>
+          <div class="per">一次付款，帳號歸你</div>
+          <ul>
+            <li><b>10,000+ 金幣</b>（標準版為 300 C 幣）</li>
+            <li>5,000 萬綠鈔</li>
+            <li>14–20 台隨機車輛，可正常線上交易</li>
+            <li>皇冠等級、警燈</li>
+            <li>20 格車位、氣壓懸吊</li>
+            <li>車身顏色材質、所有輪框</li>
+            <li>3 個房子、人物動作與衣服</li>
+          </ul>
+          <div class="stock" data-stock-for="cpm2-500">現貨自動發號・庫存查詢中…</div>
+          <button class="btn" data-buy="cpm2-500">立即購買</button>
+        </article>
+
+        <article class="card">
+          <h3>Disney+ 共享獨立位置</h3>
+          <div class="variant">4K 高級會員・獨立觀影位置</div>
+          <div class="price" id="disney-price">NT$99</div>
+          <div class="per" id="disney-per">30 天方案</div>
+          <div class="plans" id="disney-plans" role="group" aria-label="Disney+ 方案選擇"></div>
+          <div class="warnbox"><b>重要：限一台裝置使用。</b>首次登入後請勿登出、勿更換裝置，否則可能無法再次領取登入驗證碼；請先決定要用手機、平板還是電視觀看，再進行首次登入。只能使用指定給你的觀影位置，請勿修改密碼或動到其他人的位置。</div>
+          <ul>
+            <li>4K 高級會員畫質</li>
+            <li>獨立觀影位置，觀看紀錄分開</li>
+            <li>期限內非人為問題免費補位置（見保固規則）</li>
+            <li>付款確認後由客服處理交付，請稍候客服通知</li>
+          </ul>
+          <div class="stock" data-stock-for="disney-30">客服處理交付（非即時交付，付款確認後請稍候客服通知）</div>
+          <button class="btn" id="disney-buy" data-buy="disney-30">立即購買</button>
+        </article>
+
+        <article class="card">
+          <span class="tag soon">即將上架</span>
+          <h3>CarX Street 手機版</h3>
+          <div class="variant">帳號商品籌備中</div>
+          <div class="price">—</div>
+          <div class="per">價格與規格確定後公布</div>
+          <ul>
+            <li>目前尚未開放購買</li>
+            <li>想第一時間知道上架消息，可先聯絡我們</li>
+          </ul>
+          <div class="stock demo">尚未上架</div>
+          <a class="btn ghost" href="#/contact">聯絡我們</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>CPM2 兩種版本怎麼選？</h2>
+      <p class="sub">差別只有金幣／C 幣數量，其餘內容相同。</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>內容</th><th>標準版 NT$300</th><th>推薦版 NT$500</th></tr></thead>
+          <tbody>
+            <tr><td>綠鈔</td><td>5,000 萬</td><td>5,000 萬</td></tr>
+            <tr><td>金幣／C 幣</td><td>300 C 幣</td><td class="yes">10,000+ 金幣</td></tr>
+            <tr><td>隨機車輛</td><td>14–20 台</td><td>14–20 台</td></tr>
+            <tr><td>車輛線上交易</td><td class="yes">可正常交易</td><td class="yes">可正常交易</td></tr>
+            <tr><td>皇冠等級／警燈</td><td class="yes">有</td><td class="yes">有</td></tr>
+            <tr><td>車位／氣壓懸吊</td><td>20 格／有</td><td>20 格／有</td></tr>
+            <tr><td>車身顏色材質／輪框</td><td>有／全部</td><td>有／全部</td></tr>
+            <tr><td>房子／人物動作與衣服</td><td>3 個／有</td><td>3 個／有</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>購買流程</h2>
+      <p class="sub">下單後依付款說明匯款或提交 Apple 點數，客服時間內確認收款。CPM2 現貨自動發號；Disney+ 由客服處理交付。</p>
+      <div class="steps">
+        <div class="step"><div class="no">1</div><h3>選商品</h3><p>選擇商品與方案，確認規格、期限與限制（例如 Disney+ 限一台裝置）。</p></div>
+        <div class="step"><div class="no">2</div><h3>填資料下單</h3><p>填寫 Email 與聯絡方式送出訂單，取得訂單編號與付款說明。CPM2 現貨會先為你保留。</p></div>
+        <div class="step"><div class="no">3</div><h3>付款並回報</h3><p>銀行匯款後填姓名、末五碼、金額與時間，並上傳匯款成功明細截圖；Apple 點數逐張手打序號與面額並上傳每張序號照片。非即時到帳，需等客服確認。</p></div>
+        <div class="step"><div class="no">4</div><h3>確認後交付</h3><p>CPM2：客服確認收款後系統自動發出一次性交付連結。Disney+：付款確認後由客服處理交付，請稍候客服通知，交付連結同樣在訂單查詢頁領取。</p></div>
+      </div>
+      <div class="warnbox" style="margin-top:18px"><b>付款方式說明：</b>目前支援銀行匯款與 Apple 點數。匯款與點數都不是即時自動驗證，送出付款資訊後訂單狀態為「待確認」，客服於客服時間內確認收款後，CPM2 系統自動發號、Disney+ 由客服處理交付；非客服時間下單需等下一個客服時段處理。<b>匯款帳號不會公開顯示，下單後才會在訂單頁提供。</b>本店不接受代收代付／第三方匯款；匯款金額須與訂單金額完全一致、備註填訂單編號，金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。退款僅退回原付款帳戶。</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>交付方式與時間</h2>
+      <p class="sub">數位商品，無實體寄送。</p>
+      <div class="grid">
+        <div class="card"><h3>銀行匯款</h3><p>下單後依頁面顯示的匯款帳號轉帳，再回訂單頁填匯款人姓名、末五碼、金額與時間，並上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。客服核對入帳後，CPM2 自動發號、Disney+ 由客服處理交付。</p></div>
+        <div class="card"><h3>Apple 點數</h3><p>超商機台可購買，選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便。下單後在訂單頁逐張手打序號與面額，並上傳每張清楚顯示序號的照片；多張小額（例如多張 NT$50）也可以，合計須達訂單金額。序號以加密方式保存，客服核對照片與面額後交付。</p></div>
+        <div class="card"><h3>確認時間</h3><p>非即時到帳，需等客服確認。客服時間內送出的付款資訊會盡快處理；非客服時間需等下一個客服時段。</p></div>
+      </div>
+      <p class="sub" style="margin-top:14px">交付連結為一次性連結，開啟後請立即抄下或截圖保存帳號資訊。送出付款資訊後可至<a href="#/order-status">訂單查詢</a>看狀態（待確認／客服處理中／已交付）；若客服時間內等候過久未確認，請聯絡客服協助。</p>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>常見問題</h2>
+      <p class="sub">下單前先看這裡，多數問題都有答案。</p>
+      <details><summary>Disney+ 是獨立帳號嗎？</summary><p>不是，是共享帳號中的一個獨立觀影位置，4K 高級會員，限一台裝置使用。首次登入後請勿登出或更換裝置，也請勿修改密碼或動到其他人的位置。</p></details>
+      <details><summary>Disney+ 登入後可以換手機／電視看嗎？</summary><p>不行。登入驗證碼領取為一次性，換裝置後可能無法再次登入。請在首次登入前先決定好要使用的裝置。人為登出、換裝置造成的無法使用不在保固範圍內。</p></details>
+      <details><summary>保固怎麼算？</summary><p>Disney+ 方案期限內，若因非人為因素（例如位置失效、無法觀看）導致無法使用，免費補一個新位置。人為登出、更換裝置、修改 PIN 或密碼、動到他人位置等情形不在保固範圍。詳見<a href="#/warranty">保固／補號規則</a>。</p></details>
+      <details><summary>CPM2 帳號拿到後要注意什麼？</summary><p>交付後請盡快登入確認內容，並依遊戲內方式綁定／修改你自己的登入資訊。車輛可正常線上交易；隨機車輛為 14–20 台，實際車款以帳號內為準。</p></details>
+      <details><summary>可以用 Apple 點數付款嗎？</summary><p>可以。超商機台選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便；也可以用多張小額點數，合計達訂單金額即可。結帳選 Apple 點數後，在訂單頁逐張手打序號與面額，並上傳每張清楚顯示序號的照片（避免打錯）。序號以加密方式保存，照片僅供核對。</p></details>
+      <details><summary>付款後多久拿到帳號？</summary><p>銀行匯款與 Apple 點數都需人工確認：送出付款資訊後訂單為「待確認」。CPM2 現貨在客服確認收款後系統自動發號；Disney+ 付款確認後由客服處理交付，請稍候客服通知（非即時交付），狀態會顯示「客服處理中」。交付連結可在<a href="#/order-status">訂單查詢</a>頁領取。非客服時間下單需等下一個客服時段。</p></details>
+      <details><summary>買錯了可以退嗎？</summary><p>數位商品交付（顯示帳號資訊）後即視為使用，原則上不接受退換貨；若因我方因素無法交付，將全額退款。詳見<a href="#/refund">退換貨政策</a>。</p></details>
+      <details><summary>匯款後要做什麼？</summary><p>回訂單頁填寫匯款人姓名、末五碼、金額與匯款時間，並上傳匯款成功明細截圖送出，截圖須清楚顯示匯款人帳號、收款帳號與金額（餘額等無關資訊可遮住），訂單會變成「待確認」。截圖僅供核對付款、不會公開，交付後 30 天刪除。匯款金額須與訂單金額完全一致，備註請填訂單編號。本店不接受代收代付／第三方匯款，金額不符或來源不明款項不予發貨並退回原匯款帳戶。</p></details>
+    </div>
+  </section>
+</main>
+
+<main id="view-checkout" class="view">
+  <section><div class="wrap">
+    <div class="panel">
+      <h2>結帳</h2>
+      <p class="sub" id="checkout-product">—</p>
+      <div class="warnbox" id="checkout-warn" style="display:none"></div>
+      <form id="checkout-form" novalidate>
+        <label for="co-email">Email（交付連結寄送與訂單查詢用）</label>
+        <input type="email" id="co-email" autocomplete="email" placeholder="you@example.com" required>
+        <label for="co-contact">聯絡方式（FB 名稱／LINE ID，售後聯繫用）</label>
+        <input type="text" id="co-contact" autocomplete="off" placeholder="例：FB 王小明">
+        <label>付款方式</label>
+        <div class="payopts">
+          <label class="payopt"><input type="radio" name="pay" value="bank" checked>
+            <span><span class="t">銀行匯款</span><br><span class="d">下單後顯示匯款帳號，匯款後回報姓名、末五碼、金額與時間並上傳匯款明細截圖，客服確認後交付。</span></span></label>
+          <label class="payopt"><input type="radio" name="pay" value="apple">
+            <span><span class="t">Apple 點數</span><br><span class="d">超商機台自訂金額 NT$50–6000，金額與訂單一致最方便；多張小額也可，逐張填序號、面額並上傳照片，合計須達訂單金額。</span></span></label>
+        </div>
+        <p class="sub" style="margin-top:10px">兩種付款都非即時自動驗證，需等客服於客服時間內確認收款。</p>
+        <div class="summary">
+          <div class="row"><span>商品金額</span><span id="sum-amount">NT$0</span></div>
+          <div class="row total"><span>應付總額</span><span id="sum-total">NT$0</span></div>
+        </div>
+        <label class="agree"><input type="checkbox" id="co-agree">
+          <span>我已閱讀並同意<a href="#/terms" target="_blank" rel="noopener">服務條款</a>、<a href="#/refund" target="_blank" rel="noopener">退換貨政策</a>與<a href="#/warranty" target="_blank" rel="noopener">保固／補號規則</a>，並了解數位商品交付後原則上不接受退換貨。</span></label>
+        <div class="msg" id="checkout-msg" role="alert"></div>
+        <button class="btn" type="submit" id="checkout-submit">送出訂單，取得付款說明</button>
+        <p class="sub" style="margin-top:12px"><a href="#/">← 回商品頁</a></p>
+      </form>
+      <div id="pay-instructions" style="display:none">
+        <div class="msg ok" id="pay-order-info"></div>
+        <h3>付款說明</h3>
+        <div class="payload" id="pay-instructions-text"></div>
+        <form id="proof-form" novalidate>
+          <div id="proof-bank">
+            <label for="proof-payer">匯款人姓名</label>
+            <input type="text" id="proof-payer" autocomplete="name" placeholder="請填實際匯款人姓名">
+            <label for="proof-lastfive">匯款帳號末五碼</label>
+            <input type="text" id="proof-lastfive" inputmode="numeric" maxlength="5" placeholder="例：12345">
+            <label for="proof-amount">匯款金額（NT$）</label>
+            <input type="text" id="proof-amount" inputmode="numeric" placeholder="例：500">
+            <label for="proof-time">匯款時間</label>
+            <input type="text" id="proof-time" placeholder="例：12/12 21:30">
+            <div class="checklist"><b>上傳匯款成功明細截圖（必填）</b>，截圖須清楚顯示：
+              <ul>
+                <li>匯款人帳號（你的帳號）</li>
+                <li>收款帳號（本店帳號）</li>
+                <li>匯款金額</li>
+                <li>交易時間（如畫面有顯示）</li>
+              </ul>
+              <div>餘額等無關資訊可以遮住，但上述帳號與金額須清楚。截圖僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，8MB 以內。</div>
+            </div>
+            <label for="proof-bank-image">匯款明細截圖</label>
+            <input type="file" id="proof-bank-image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif">
+            <img class="proof-preview" id="proof-bank-preview" alt="匯款明細截圖預覽">
+          </div>
+          <div id="proof-apple" style="display:none">
+            <div class="checklist"><b>Apple 點數付款說明</b>
+              <div>超商機台選<b>自訂金額 NT$50–6000</b>（也有 NT$300 面額），金額與訂單一致最方便。多張小額點數也可以（例如多張 NT$50），請<b>逐張</b>填寫序號、面額，並上傳每張清楚顯示序號的照片，避免自己打錯序號；面額合計須達訂單金額。照片僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，單張 8MB 以內。</div>
+            </div>
+            <div id="apple-rows"></div>
+            <button class="btn small ghost" id="apple-add-row" type="button">＋ 再加一張點數</button>
+            <label for="proof-apple-total">Apple 點數面額合計（NT$）</label>
+            <input type="text" id="proof-apple-total" inputmode="numeric" readonly placeholder="依逐張面額自動加總">
+            <p class="sub" id="apple-total-hint" style="margin-top:6px"></p>
+          </div>
+          <div class="msg" id="proof-msg" role="alert"></div>
+          <button class="btn" type="submit" id="proof-submit">送出付款資訊</button>
+        </form>
+        <div id="proof-done" style="display:none">
+          <div class="msg info" id="proof-done-text"></div>
+          <p><a class="btn ghost" href="#/order-status">前往訂單查詢</a></p>
+          <div id="demo-confirm" style="display:none">
+            <p class="sub">示範模式：以下按鈕模擬客服在後台按下「確認收款」。</p>
+            <button class="btn" id="demo-confirm-btn" type="button">模擬客服確認收款（示範）</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div></section>
+</main>
+
+<main id="view-order-status" class="view">
+  <section><div class="wrap">
+    <div class="panel">
+      <h2>訂單查詢</h2>
+      <p class="sub">輸入訂單編號與下單 Email，查詢付款與交付狀態。</p>
+      <form id="status-form" novalidate>
+        <label for="st-order">訂單編號</label>
+        <input type="text" id="st-order" autocomplete="off" placeholder="下單完成後顯示的訂單編號">
+        <label for="st-email">Email</label>
+        <input type="email" id="st-email" autocomplete="email" placeholder="you@example.com">
+        <div class="msg" id="status-msg" role="alert"></div>
+        <button class="btn" type="submit">查詢</button>
+      </form>
+      <div id="status-result" style="margin-top:18px"></div>
+    </div>
+  </div></section>
+</main>
+
+<main id="view-delivery" class="view">
+  <section><div class="wrap">
+    <div class="panel">
+      <h2>商品交付</h2>
+      <div class="warnbox"><b>此頁面只能開啟一次。</b>請立即抄下或截圖保存下方帳號資訊，離開後無法再次顯示；若不小心關閉，請聯絡客服協助。</div>
+      <div class="msg" id="delivery-msg" role="alert"></div>
+      <div class="payload" id="delivery-payload" style="display:none"></div>
+      <p style="margin-top:16px"><button class="btn small ghost" id="delivery-copy" type="button" style="display:none">複製交付內容</button></p>
+      <p class="sub">Disney+ 用戶請注意：先決定好裝置再首次登入，登入後不要登出、不要換裝置，只能使用指定位置。</p>
+    </div>
+  </div></section>
+</main>
+
+<main id="view-warranty" class="view">
+  <section><div class="wrap policy">
+    <h2>保固／補號規則</h2>
+    <h3>Disney+ 共享獨立位置</h3>
+    <ul>
+      <li>保固期間：自交付日起至方案期限結束（30／90／180／365 天）。</li>
+      <li>保固範圍：期限內因非人為因素導致無法觀看（例如位置失效、帳號異常），免費補一個新位置，期限不重新計算，以原到期日為準。</li>
+      <li>不在保固範圍：人為登出、更換裝置、修改 PIN 或密碼、動到其他人的觀影位置、違反使用規則導致帳號異常等情形。</li>
+      <li>申請方式：於客服時間內透過<a href="#/contact">聯絡我們</a>提供訂單編號與下單 Email，確認後補發。</li>
+    </ul>
+    <h3>CPM2 成品號</h3>
+    <ul>
+      <li>交付時保證帳號可登入，且內容符合商品頁標示規格（綠鈔、金幣／C 幣、車輛台數範圍、等級與解鎖項目）。</li>
+      <li>交付後請盡快登入確認並綁定／修改你自己的登入資訊；因買家自行操作（例如違反遊戲規則、使用外掛、與他人共享帳號）造成的封號或損失不在保固範圍。</li>
+      <li>若交付內容與標示明顯不符，請於交付後 24 小時內聯絡客服，經確認後補發或退款。</li>
+    </ul>
+  </div></section>
+</main>
+
+<main id="view-refund" class="view">
+  <section><div class="wrap policy">
+    <h2>退換貨政策</h2>
+    <p>本站商品為數位商品（遊戲帳號、影音共享位置），以線上交付帳號資訊方式提供，無實體寄送。</p>
+    <ul>
+      <li><b>交付後不接受退換貨：</b>訂單完成交付（交付頁面已顯示帳號資訊）後，即視為商品已使用，原則上不接受退貨或退款。</li>
+      <li><b>無法交付全額退款：</b>若付款成功但因我方因素（例如庫存不足、系統異常）無法交付，將全額退還實付金額。</li>
+      <li><b>交付內容不符：</b>交付內容與商品頁標示明顯不符且無法補發時，退還實付金額。</li>
+      <li><b>未付款訂單：</b>下單後未於保留時間內付款並回報，訂單自動取消，不產生任何費用（CPM2 保留庫存一併釋放）。</li>
+      <li><b>客服處理中訂單：</b>Disney+ 付款確認後由客服處理交付；若因我方因素無法交付，全額退款至原付款帳戶／原付款方式。</li>
+      <li>退款僅退回原付款帳戶／原付款方式，不退至第三方帳戶；金額不符或來源不明款項將透過銀行退回原匯款帳戶。處理時間依銀行作業為準。</li>
+      <li>申請退款或售後問題，請透過<a href="#/contact">聯絡我們</a>提供訂單編號與下單 Email。</li>
+    </ul>
+  </div></section>
+</main>
+
+<main id="view-terms" class="view">
+  <section><div class="wrap policy">
+    <h2>服務條款</h2>
+    <p>歡迎使用 RM STUDIO（下稱「本站」）。下單購買即表示你同意以下條款。</p>
+    <h3>商品性質</h3>
+    <ul>
+      <li>本站販售數位商品：CPM2 成品號、Disney+ 共享獨立位置等，規格、期限與限制以各商品頁標示為準。</li>
+      <li>Disney+ 商品為共享帳號之獨立觀影位置，限一台裝置；首次登入後請勿登出或更換裝置，請勿修改密碼或動到其他人的位置。</li>
+      <li>CarX Street 手機版商品尚未上架，開放購買時將另行公布規格與價格。</li>
+    </ul>
+    <h3>訂單與付款</h3>
+    <ul>
+      <li>價格以新台幣計。付款方式為銀行匯款與 Apple 點數，匯款帳號與點數說明於下單後頁面顯示。</li>
+      <li>銀行匯款與 Apple 點數非即時自動驗證：買家須於訂單頁回報匯款人姓名、末五碼、金額、時間並上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額），或逐張手打 Apple 點數序號與面額並上傳每張序號照片（面額合計須達訂單金額）。</li>
+      <li>匯款帳號僅於下單後在訂單頁顯示，不公開提供。本店不接受代收代付／第三方匯款；匯款金額須與訂單金額完全一致，備註請填訂單編號。</li>
+      <li>金額不符或來源不明之款項不予發貨，並將透過銀行退回原匯款帳戶。退款僅退回原付款帳戶／原付款方式，不退至第三方帳戶。</li>
+      <li>CPM2 現貨下單後系統保留庫存 30 分鐘；送出付款資訊後保留時間延長至客服確認。逾期未付款訂單自動取消，庫存釋放。</li>
+    </ul>
+    <h3>交付</h3>
+    <ul>
+      <li>CPM2 現貨：客服確認收款後系統自動交付一次性連結。Disney+：付款確認後由客服處理交付，請稍候客服通知（非即時交付），交付連結於訂單查詢頁領取。請立即保存帳號資訊。</li>
+      <li>請妥善保管交付內容，因買家外洩帳號資訊造成的損失，本站不負賠償責任。</li>
+    </ul>
+    <h3>保固與退換貨</h3>
+    <p>依<a href="#/warranty">保固／補號規則</a>與<a href="#/refund">退換貨政策</a>辦理。</p>
+    <h3>其他</h3>
+    <ul>
+      <li>請勿將本站商品用於違法用途；因違反遊戲或平台規則造成的帳號處分，由買家自行負責。</li>
+      <li>本站得視營運需要調整商品、價格與條款，調整後於網站公布，訂單以成立當時之價格與條款為準。</li>
+    </ul>
+  </div></section>
+</main>
+
+<main id="view-privacy" class="view">
+  <section><div class="wrap policy">
+    <h2>隱私權政策</h2>
+    <h3>我們收集什麼</h3>
+    <ul>
+      <li>訂單資料：Email、聯絡方式（FB 名稱／LINE ID）、購買商品、金額、訂單狀態，用於交付與售後服務。</li>
+      <li>付款證明（匯款人姓名、末五碼、金額、時間、Apple 點數序號）以加密方式儲存，僅供客服核對收款使用。</li>
+      <li>付款證明圖片（匯款成功明細截圖、Apple 點數序號照片）存放在私有儲存空間，沒有公開連結，僅客服後台可查看；僅供核對付款，不會公開，交付後 30 天刪除。你可以遮住餘額等無關資訊，但匯款人帳號、收款帳號與金額（或點數序號）須清楚顯示。</li>
+    </ul>
+    <h3>資料使用</h3>
+    <ul>
+      <li>僅用於訂單交付、保固／補號、退款與客服聯繫，不出售或提供給第三方行銷使用。</li>
+      <li>交付之帳號資訊以加密方式儲存於系統，僅於交付時顯示給買家。</li>
+    </ul>
+    <h3>資料保存與刪除</h3>
+    <p>付款證明圖片於交付後 30 天刪除（訂單取消後 30 天、未送出證明逾 7 天亦會刪除）。訂單資料保存至售後與帳務需要期間屆滿。你可透過<a href="#/contact">聯絡我們</a>申請查詢、更正或刪除個人資料，我們將於客服時間內處理。</p>
+  </div></section>
+</main>
+
+<main id="view-contact" class="view">
+  <section><div class="wrap policy">
+    <h2>聯絡我們</h2>
+    <p>售後、補號、Apple 點數付款、CarX Street 上架詢問，請透過以下方式聯絡。聯絡時請附上訂單編號與下單 Email，處理會比較快。</p>
+    <ul>
+      <li id="contact-fb-row">Facebook：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener"><span class="cfg-contact-fb">Ryder Chang</span></a>（私訊聯絡）</li>
+      <li id="contact-line-row" style="display:none">LINE：<span class="cfg-contact-line"></span></li>
+      <li id="contact-email-row" style="display:none">Email：<span class="cfg-contact-email"></span></li>
+      <li>客服時間：客服時間內處理（非客服時間訊息將於下一個客服時段回覆）</li>
+    </ul>
+    <p><a class="btn cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊客服</a></p>
+  </div></section>
+</main>
+
+<main id="view-admin" class="view">
+  <section><div class="wrap">
+    <div class="panel" style="max-width:900px">
+      <h2>管理員後台</h2>
+      <p class="sub">輸入 ADMIN_TOKEN 後載入訂單。CPM2 現貨：核對付款證明後一鍵確認收款自動發號。Disney+：確認收款後進入「客服處理中」，處理完成後在該訂單貼上交付內容送出，系統產生一次性交付連結。注意：截圖可偽造，確認前請核對銀行實際入帳（金額、末五碼、時間），Apple 點數請逐張核對手打序號、面額與照片。Token 只存在這個瀏覽器分頁，不會寫入網頁程式碼。</p>
+      <form id="admin-form" novalidate>
+        <label for="admin-token">ADMIN_TOKEN</label>
+        <input type="text" id="admin-token" autocomplete="off" placeholder="貼上管理員 Token">
+        <div class="msg" id="admin-msg" role="alert"></div>
+        <button class="btn" type="submit">載入訂單</button>
+      </form>
+      <div id="admin-bulk" style="margin-top:24px;border-top:1px dashed var(--line);padding-top:18px">
+        <h3 style="margin:0 0 6px">CPM2 庫存批量匯入</h3>
+        <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code> 或 <code>account----password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
+        <label for="bulk-product">匯入商品</label>
+        <select id="bulk-product">
+          <option value="cpm2-300">CPM2 成品號・標準版 NT$300</option>
+          <option value="cpm2-500" selected>CPM2 成品號・推薦版 NT$500</option>
+        </select>
+        <label for="bulk-file">上傳檔案（.csv／.txt，可選）</label>
+        <input type="file" id="bulk-file" accept=".csv,.txt,text/csv,text/plain">
+        <label for="bulk-text">或直接貼上帳號清單</label>
+        <textarea id="bulk-text" placeholder="account1,password1&#10;account2----password2"></textarea>
+        <div class="msg" id="bulk-msg" role="alert"></div>
+        <p style="margin:12px 0 0">
+          <button class="btn small ghost" id="bulk-preview" type="button">預覽筆數</button>
+          <button class="btn small" id="bulk-import" type="button">匯入庫存</button>
+        </p>
+      </div>
+      <div id="admin-orders" style="margin-top:20px"></div>
+    </div>
+  </div></section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="#products">商品</a>
+      <a href="#how">購買流程</a>
+      <a href="#/warranty">保固／補號規則</a>
+      <a href="#/refund">退換貨政策</a>
+      <a href="#/terms">服務條款</a>
+      <a href="#/privacy">隱私權政策</a>
+      <a href="#/contact">聯絡我們</a>
+      <a href="#/order-status">訂單查詢</a>
+    </div>
+    <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
+    <div class="version">v2026.12.12-3</div>
+  </div>
+</footer>
+
+<script>
+'use strict';
+/* ================= 店家設定（上線前填這裡） ================= */
+const CONFIG = {
+// Worker API 網址，例如 'https://rm-studio-store-api.<account>.workers.dev'
+// 留空 = 示範模式（模擬下單與交付，不會扣款）。
+API_BASE: 'https://rm-studio-store.rmcpmstore.workers.dev',
+// 注意：匯款帳號不要寫在這裡（公開頁面）。正式匯款資訊由 Worker 在下單成功後，
+// 透過訂單 token 保護的訂單頁揭露。
+// 聯絡資訊。LINE / Email 留空時聯絡頁自動隱藏，不顯示佔位文字。
+CONTACT: {
+facebookName: 'Ryder Chang',
+facebookUrl: 'https://www.facebook.com/share/1A6n2Chf5n/?mibextid=wwXIfr',
+line: '',
+email: '',
+},
+};
+/* =========================================================== */
+
+const PRODUCTS = {
+'cpm2-300': { name: 'CPM2 成品號', variant: '標準版', price: 300, fulfillment: 'stock'},
+'cpm2-500': { name: 'CPM2 成品號', variant: '推薦版', price: 500, fulfillment: 'stock'},
+'disney-30': { name: 'Disney+ 共享獨立位置', variant: '30 天', price: 99, fulfillment: 'made_to_order'},
+'disney-90': { name: 'Disney+ 共享獨立位置', variant: '90 天', price: 249, fulfillment: 'made_to_order'},
+'disney-180': { name: 'Disney+ 共享獨立位置', variant: '180 天', price: 399, fulfillment: 'made_to_order'},
+'disney-365': { name: 'Disney+ 共享獨立位置', variant: '365 天', price: 749, fulfillment: 'made_to_order'},
+};
+const isMadeToOrderId = (id) => Boolean(PRODUCTS[id] && PRODUCTS[id].fulfillment === 'made_to_order');
+const DISNEY_PLANS = ['disney-30', 'disney-90', 'disney-180', 'disney-365'];
+const DISNEY_WARN = 'Disney+ 共享獨立位置限一台裝置：首次登入後請勿登出、勿更換裝置，'
++ '只能使用指定位置，請勿修改密碼或動到其他人的位置。付款確認後由客服處理交付，'
++ '請稍候客服通知（非即時交付）。';
+
+const params = new URLSearchParams(location.search);
+let demoMode = params.get('demo') === '1' ||!CONFIG.API_BASE;
+let selectedProductId = 'cpm2-500';
+let demoOrder = null;
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+const nt = (n) => 'NT$' + Number(n).toLocaleString('zh-TW');
+
+function setDemoMode(on, reason) {
+demoMode = on;
+const banner = $('#demo-banner');
+banner.style.display = on? 'block': 'none';
+if (on && reason) banner.textContent = '示範模式：' + reason + ' 下單與交付皆為模擬，不會實際扣款或發出真實帳號。';
+if (on) {
+$$('[data-stock-for]').forEach((el) => {
+el.textContent = isMadeToOrderId(el.dataset.stockFor)
+? '客服處理交付（非即時交付，付款確認後請稍候客服通知）'
+: '現貨自動發號・示範模式（未連接即時庫存）';
+el.classList.add('demo');
+});
+}
+}
+
+function applyConfigText() {
+$$('.cfg-contact-fb').forEach((el) => { el.textContent = CONFIG.CONTACT.facebookName;});
+$$('.cfg-contact-fb-link').forEach((el) => { el.href = CONFIG.CONTACT.facebookUrl;});
+const lineRow = $('#contact-line-row');
+if (lineRow) {
+lineRow.style.display = CONFIG.CONTACT.line? '': 'none';
+const el = lineRow.querySelector('.cfg-contact-line');
+if (el) el.textContent = CONFIG.CONTACT.line;
+}
+const emailRow = $('#contact-email-row');
+if (emailRow) {
+emailRow.style.display = CONFIG.CONTACT.email? '': 'none';
+const el = emailRow.querySelector('.cfg-contact-email');
+if (el) el.textContent = CONFIG.CONTACT.email;
+}
+}
+
+/* ---------------- Disney+ 方案選擇 ---------------- */
+function renderDisneyPlans() {
+const box = $('#disney-plans');
+box.innerHTML = '';
+for (const id of DISNEY_PLANS) {
+const p = PRODUCTS[id];
+const days = Number(id.split('-')[1]);
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'plan';
+btn.setAttribute('aria-pressed', id === 'disney-30'? 'true': 'false');
+btn.innerHTML = '<div class="d">' + p.variant + '</div>'
++ '<div class="p">' + nt(p.price) + '</div>'
++ '<div class="m">每月約 ' + nt(Math.round(p.price / (days / 30))) + '</div>';
+btn.addEventListener('click', () => selectDisneyPlan(id));
+box.appendChild(btn);
+}
+}
+function selectDisneyPlan(id) {
+const p = PRODUCTS[id];
+$('#disney-price').textContent = nt(p.price);
+$('#disney-per').textContent = p.variant + '方案';
+$('#disney-buy').dataset.buy = id;
+const stockEl = document.querySelector('[data-stock-for^="disney-"]');
+if (stockEl) stockEl.dataset.stockFor = id;
+$$('#disney-plans.plan').forEach((el, i) =>
+el.setAttribute('aria-pressed', DISNEY_PLANS[i] === id? 'true': 'false'));
+if (!demoMode) refreshStock();
+}
+
+/* ---------------- 即時庫存（正式模式） ---------------- */
+async function refreshStock() {
+if (demoMode) return;
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/products');
+if (!res.ok) throw new Error('bad status');
+const data = await res.json();
+const byId = Object.fromEntries((data.products || []).map((p) => [p.id, p]));
+$$('[data-stock-for]').forEach((el) => {
+const p = byId[el.dataset.stockFor];
+if (!p) { el.textContent = '庫存查詢失敗'; return;}
+if (p.fulfillment === 'made_to_order' || isMadeToOrderId(el.dataset.stockFor)) {
+el.textContent = '客服處理交付（非即時交付，付款確認後請稍候客服通知）';
+el.classList.remove('out');
+} else if (p.stockAvailable > 0) {
+el.textContent = '現貨庫存 ' + p.stockAvailable + ' 件，確認收款後自動發號';
+el.classList.remove('out');
+} else {
+el.textContent = '目前缺貨，請稍後再試或聯絡客服';
+el.classList.add('out');
+}
+});
+} catch {
+setDemoMode(true, '目前連不上商店伺服器，已切換為示範預覽。');
+}
+}
+
+/* ---------------- 路由 ---------------- */
+const VIEWS = ['home', 'checkout', 'order-status', 'delivery', 'warranty', 'refund', 'terms', 'privacy', 'contact', 'admin'];
+function route() {
+const hash = location.hash || '#/';
+const path = hash.replace(/^#\/?/, '').split('?')[0];
+const view = VIEWS.includes(path)? path: 'home';
+VIEWS.forEach((v) => $('#view-' + v).classList.toggle('active', v === view));
+if (view === 'checkout') renderCheckout();
+if (view === 'delivery') loadDelivery();
+if (view === 'order-status') prefillStatus();
+if (view!== 'home') window.scrollTo({ top: 0});
+}
+window.addEventListener('hashchange', route);
+
+function goCheckout(productId) {
+selectedProductId = productId;
+location.hash = '#/checkout';
+route();
+}
+
+/* ---------------- 結帳 ---------------- */
+function currentPaymentMethod() {
+const el = document.querySelector('input[name="pay"]:checked');
+return el? el.value: 'bank';
+}
+let currentOrder = null; // {id, email, paymentMethod, totalTwd, orderToken}
+function renderCheckout() {
+const p = PRODUCTS[selectedProductId];
+$('#checkout-product').textContent = p.name + '・' + p.variant;
+const warn = $('#checkout-warn');
+if (selectedProductId.startsWith('disney-')) {
+warn.textContent = DISNEY_WARN;
+warn.style.display = 'block';
+} else {
+warn.style.display = 'none';
+}
+$('#pay-instructions').style.display = 'none';
+$('#proof-done').style.display = 'none';
+$('#proof-form').style.display = '';
+$('#checkout-form').style.display = '';
+updateSummary();
+}
+function updateSummary() {
+const p = PRODUCTS[selectedProductId];
+$('#sum-amount').textContent = nt(p.price);
+$('#sum-total').textContent = nt(p.price);
+}
+function showMsg(id, text, kind) {
+const el = $(id);
+el.textContent = text;
+el.className = 'msg ' + kind;
+}
+
+async function submitCheckout(ev) {
+ev.preventDefault();
+const email = $('#co-email').value.trim();
+const contact = $('#co-contact').value.trim();
+const paymentMethod = currentPaymentMethod();
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+showMsg('#checkout-msg', '請填寫正確的 Email，交付與訂單查詢會用到。', 'err');
+return;
+}
+if (!$('#co-agree').checked) {
+showMsg('#checkout-msg', '請先勾選同意服務條款、退換貨政策與保固規則。', 'err');
+return;
+}
+const p = PRODUCTS[selectedProductId];
+if (demoMode) {
+demoOrder = {
+id: 'DEMO-' + Math.random().toString(36).slice(2, 10).toUpperCase(),
+productId: selectedProductId, email, paymentMethod, totalTwd: p.price,
+status: 'pending',
+};
+sessionStorage.setItem('rm-demo-order', JSON.stringify(demoOrder));
+currentOrder = { ...demoOrder, orderToken: 'DEMO' };
+showPaymentInstructions(
+demoOrder.paymentMethod === 'bank'
+? '【示範】正式上線後，這裡才會顯示匯款帳號（公開頁面不顯示）。\n匯款金額須與訂單金額完全一致：' + nt(p.price) + '，備註請填訂單編號 ' + demoOrder.id + '。\n本店不接受代收代付／第三方匯款；金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。'
+: 'Apple 點數可於超商機台選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便；多張小額請逐張填寫序號、面額並上傳照片，合計須達 ' + nt(p.price) + '。');
+return;
+}
+const btn = $('#checkout-submit');
+btn.disabled = true;
+btn.textContent = '建立訂單中…';
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/orders', {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ productId: selectedProductId, email, contact, paymentMethod }),
+});
+const data = await res.json().catch(() => ({}));
+if (res.status === 409) {
+showMsg('#checkout-msg', '目前庫存不足，尚未付款。請稍後再試或聯絡客服。', 'err');
+return;
+}
+if (!res.ok) throw new Error(data.message || data.error || 'order failed');
+currentOrder = {
+id: data.order.id, email: data.order.email, productId: selectedProductId,
+paymentMethod: data.order.paymentMethod, totalTwd: data.order.totalTwd,
+orderToken: data.payment.orderToken,
+};
+sessionStorage.setItem('rm-last-order', JSON.stringify(
+{ id: data.order.id, email: data.order.email, orderToken: data.payment.orderToken }));
+showPaymentInstructions(data.payment.instructions + '\n\n' + data.payment.nextStep);
+} catch {
+setDemoMode(true, '目前連不上商店伺服器，已切換為示範預覽。');
+showMsg('#checkout-msg', '連不上商店伺服器，已切換示範模式，請重新送出以預覽流程。', 'err');
+} finally {
+btn.disabled = false;
+btn.textContent = '送出訂單，取得付款說明';
+}
+}
+
+function showPaymentInstructions(text) {
+$('#checkout-form').style.display = 'none';
+$('#pay-instructions').style.display = '';
+$('#proof-form').style.display = '';
+$('#proof-done').style.display = 'none';
+$('#pay-order-info').textContent = '訂單編號：' + currentOrder.id
++ '｜應付金額：' + nt(currentOrder.totalTwd)
++ '｜付款方式：' + (currentOrder.paymentMethod === 'bank' ? '銀行匯款' : 'Apple 點數')
+ + (isMadeToOrderId(currentOrder.productId || selectedProductId)
+? '（請於期限內付款並回報；付款確認後由客服處理交付，請稍候客服通知）'
+: '（現貨已保留，請於期限內付款並回報）');
+$('#pay-instructions-text').textContent = text;
+$('#proof-bank').style.display = currentOrder.paymentMethod === 'bank' ? '' : 'none';
+$('#proof-apple').style.display = currentOrder.paymentMethod === 'apple' ? '' : 'none';
+if (currentOrder.paymentMethod === 'bank') $('#proof-amount').value = currentOrder.totalTwd;
+if (currentOrder.paymentMethod === 'apple') resetAppleRows();
+window.scrollTo({ top: 0 });
+}
+
+const PROOF_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+const PROOF_IMAGE_MAX = 8 * 1024 * 1024;
+let demoProofImageUrl = '';
+function validateProofImage(file, label) {
+if (!file) return label || '請上傳付款證明圖片。';
+if (!PROOF_IMAGE_TYPES.includes(file.type)) return '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。';
+if (file.size > PROOF_IMAGE_MAX) return '圖片超過 8MB，請壓縮或重新截圖後再上傳。';
+return '';
+}
+function bindProofPreviewEl(input, img) {
+if (!input || !img) return;
+input.addEventListener('change', () => {
+const file = input.files && input.files[0];
+if (!file) { img.style.display = 'none'; img.removeAttribute('src'); return; }
+const err = validateProofImage(file);
+if (err) { showMsg('#proof-msg', err, 'err'); return; }
+$('#proof-msg').className = 'msg';
+try {
+img.src = URL.createObjectURL(file);
+img.style.display = 'block';
+} catch { img.style.display = 'none'; }
+});
+}
+function bindProofPreview(inputId, previewId) {
+bindProofPreviewEl($(inputId), $(previewId));
+}
+
+/* Apple 點數：多張序號列（逐張序號＋面額＋照片） */
+function appleRowEls() { return $$('#apple-rows .apple-row'); }
+function updateAppleTotal() {
+let total = 0;
+appleRowEls().forEach((row) => {
+total += Number(row.querySelector('.apple-amount').value) || 0;
+});
+const totalEl = $('#proof-apple-total');
+if (totalEl) totalEl.value = total > 0 ? String(total) : '';
+const hint = $('#apple-total-hint');
+if (hint && currentOrder) {
+hint.textContent = total >= currentOrder.totalTwd
+? '面額合計 ' + nt(total) + '，已達訂單金額 ' + nt(currentOrder.totalTwd) + '。'
+: '面額合計 ' + nt(total) + '，尚差 ' + nt(currentOrder.totalTwd - total)
++ '（訂單金額 ' + nt(currentOrder.totalTwd) + '），請補足或再加一張。';
+}
+return total;
+}
+function addAppleRow(prefillAmount) {
+const box = $('#apple-rows');
+if (!box) return;
+const idx = appleRowEls().length;
+const row = document.createElement('div');
+row.className = 'apple-row';
+row.innerHTML = '<div class="rowhead"><b>第 ' + (idx + 1) + ' 張 Apple 點數</b>'
++ '<button class="btn small ghost apple-remove" type="button">移除</button></div>'
++ '<label>點數序號（手打）</label>'
++ '<input type="text" class="apple-serial" autocomplete="off" placeholder="請輸入這張點數序號（加密保存）">'
++ '<label>這張面額（NT$）</label>'
++ '<input type="text" class="apple-amount" inputmode="numeric" placeholder="例：50、300，或自訂金額">'
++ '<label>這張序號照片</label>'
++ '<input type="file" class="apple-image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif">'
++ '<img class="proof-preview apple-preview" alt="Apple 點數序號照片預覽">';
+box.appendChild(row);
+const amountInput = row.querySelector('.apple-amount');
+if (prefillAmount) amountInput.value = String(prefillAmount);
+amountInput.addEventListener('input', updateAppleTotal);
+bindProofPreviewEl(row.querySelector('.apple-image'), row.querySelector('.apple-preview'));
+row.querySelector('.apple-remove').addEventListener('click', () => {
+if (appleRowEls().length <= 1) {
+showMsg('#proof-msg', '至少需要一張 Apple 點數。', 'err');
+return;
+}
+row.remove();
+appleRowEls().forEach((r, i) => {
+r.querySelector('.rowhead b').textContent = '第 ' + (i + 1) + ' 張 Apple 點數';
+});
+updateAppleTotal();
+});
+updateAppleTotal();
+}
+function resetAppleRows() {
+const box = $('#apple-rows');
+if (!box) return;
+box.innerHTML = '';
+addAppleRow(currentOrder ? currentOrder.totalTwd : '');
+}
+function collectAppleEntries() {
+const entries = [];
+const rows = appleRowEls();
+for (let i = 0; i < rows.length; i++) {
+const serial = rows[i].querySelector('.apple-serial').value.trim();
+const amount = Number(rows[i].querySelector('.apple-amount').value);
+const fileInput = rows[i].querySelector('.apple-image');
+const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+if (serial.length < 8) return { error: '第 ' + (i + 1) + ' 張：請填寫完整的 Apple 點數序號。' };
+if (!amount || amount <= 0 || amount > 6000) {
+return { error: '第 ' + (i + 1) + ' 張：面額須為 NT$1–6000。' };
+}
+const imgErr = validateProofImage(file,
+'第 ' + (i + 1) + ' 張：請上傳清楚顯示這張序號的照片。');
+if (imgErr) return { error: imgErr };
+entries.push({ serial, amount, file });
+}
+if (!entries.length) return { error: '請至少填寫一張 Apple 點數。' };
+const totalAmount = entries.reduce((sum, e) => sum + e.amount, 0);
+if (currentOrder && totalAmount < currentOrder.totalTwd) {
+return { error: 'Apple 點數面額合計 ' + nt(totalAmount) + ' 不足訂單金額 '
++ nt(currentOrder.totalTwd) + '，請補足或再加一張。' };
+}
+return { entries, totalAmount };
+}
+async function fileToDataUrl(file) {
+if (!file || file.size > 1500000) return '';
+try {
+return await new Promise((resolve) => {
+const r = new FileReader();
+r.onload = () => resolve(String(r.result || ''));
+r.onerror = () => resolve('');
+r.readAsDataURL(file);
+});
+} catch { return ''; }
+}
+async function uploadProofImage(file, slotIndex) {
+const form = new FormData();
+form.set('email', currentOrder.email);
+form.set('orderToken', currentOrder.orderToken);
+form.set('slotIndex', String(slotIndex || 0));
+form.set('file', file);
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/orders/' + encodeURIComponent(currentOrder.id) + '/proof-image', {
+method: 'POST', body: form,
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+throw new Error(data.error === 'file_too_large' ? '圖片超過 8MB，請壓縮後再上傳。'
+: data.error === 'invalid_image_type' ? '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。'
+: '證明圖片上傳失敗，請稍後再試。');
+}
+return data.proofUploadId;
+}
+function proofDoneText() {
+const made = isMadeToOrderId(currentOrder.productId || selectedProductId);
+return made
+? '付款資訊已送出，訂單狀態「待確認」。客服確認收款後由客服處理交付，請稍候客服通知（非即時交付），可至訂單查詢頁查看「客服處理中」狀態並領取交付連結。'
+: '付款資訊已送出，訂單狀態「待確認」。客服於客服時間內確認收款後系統自動發號，可至訂單查詢頁查看狀態並領取交付連結。';
+}
+async function submitProof(ev) {
+ev.preventDefault();
+if (!currentOrder) return;
+let proof;
+let bankFile = null;
+let appleCollected = null;
+if (currentOrder.paymentMethod === 'bank') {
+proof = {
+payerName: $('#proof-payer').value.trim(),
+lastFive: $('#proof-lastfive').value.trim(),
+amount: Number($('#proof-amount').value),
+paidAtText: $('#proof-time').value.trim(),
+};
+if (!proof.payerName) { showMsg('#proof-msg', '請填寫匯款人姓名。', 'err'); return; }
+if (!/^\d{5}$/.test(proof.lastFive)) { showMsg('#proof-msg', '請填寫匯款帳號末五碼（5 位數字）。', 'err'); return; }
+if (!proof.amount || proof.amount <= 0) { showMsg('#proof-msg', '請填寫匯款金額。', 'err'); return; }
+if (!proof.paidAtText) { showMsg('#proof-msg', '請填寫匯款時間。', 'err'); return; }
+const input = $('#proof-bank-image');
+bankFile = input && input.files && input.files[0] ? input.files[0] : null;
+const imgErr = validateProofImage(bankFile,
+'請上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。');
+if (imgErr) { showMsg('#proof-msg', imgErr, 'err'); return; }
+} else {
+appleCollected = collectAppleEntries();
+if (appleCollected.error) { showMsg('#proof-msg', appleCollected.error, 'err'); return; }
+}
+if (demoMode) {
+if (bankFile) {
+try { demoProofImageUrl = URL.createObjectURL(bankFile); } catch { demoProofImageUrl = ''; }
+proof = { ...proof, method: 'bank', proofImageName: bankFile.name,
+proofImageDataUrl: await fileToDataUrl(bankFile) };
+} else {
+const entries = [];
+for (const e of appleCollected.entries) {
+entries.push({ serial: e.serial, amount: e.amount, proofImageName: e.file.name,
+proofImageDataUrl: await fileToDataUrl(e.file) });
+}
+proof = { method: 'apple', entries, totalAmount: appleCollected.totalAmount,
+serial: entries[0].serial, proofImageName: entries[0].proofImageName,
+proofImageDataUrl: entries[0].proofImageDataUrl };
+}
+demoOrder = { ...demoOrder, status: 'awaiting_confirmation', proof };
+sessionStorage.setItem('rm-demo-order', JSON.stringify(demoOrder));
+showProofDone('示範模式：付款資訊與證明圖片已送出（模擬，圖片僅在本機預覽、未上傳），訂單狀態「待確認」。'
++ proofDoneText());
+$('#demo-confirm').style.display = '';
+return;
+}
+const btn = $('#proof-submit');
+btn.disabled = true;
+btn.textContent = '上傳證明圖片中…';
+try {
+if (bankFile) {
+await uploadProofImage(bankFile, 0);
+} else {
+const entries = [];
+for (let i = 0; i < appleCollected.entries.length; i++) {
+const e = appleCollected.entries[i];
+btn.textContent = '上傳第 ' + (i + 1) + ' 張序號照片中…';
+const proofUploadId = await uploadProofImage(e.file, i);
+entries.push({ serial: e.serial, amount: e.amount, proofUploadId });
+}
+proof = { entries, totalAmount: appleCollected.totalAmount };
+}
+btn.textContent = '送出付款資訊中…';
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/orders/' + encodeURIComponent(currentOrder.id) + '/payment-proof', {
+method: 'POST',
+headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ email: currentOrder.email, orderToken: currentOrder.orderToken, proof }),
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) throw new Error(data.message || data.error || 'proof failed');
+showProofDone(proofDoneText());
+} catch (err) {
+showMsg('#proof-msg', (err && err.message) || '送出失敗，請確認資料後再試，或聯絡客服協助。', 'err');
+} finally {
+btn.disabled = false;
+btn.textContent = '送出付款資訊';
+}
+}
+function showProofDone(text) {
+$('#proof-form').style.display = 'none';
+$('#proof-done').style.display = '';
+$('#proof-done-text').textContent = text;
+}
+
+/* ---------------- 訂單查詢 ---------------- */
+function prefillStatus() {
+const q = new URLSearchParams((location.hash.split('?')[1] || ''));
+const last = JSON.parse(sessionStorage.getItem('rm-last-order') || 'null');
+if (q.get('orderId')) $('#st-order').value = q.get('orderId');
+else if (last) { $('#st-order').value = last.id; $('#st-email').value = last.email;}
+}
+const STATUS_TEXT = {
+pending: '待付款（請於期限內完成付款並回報）',
+awaiting_confirmation: '待確認（已收到付款資訊，客服確認收款後交付）',
+procuring: '客服處理中（付款已確認，客服處理交付中，請稍候客服通知）',
+rejected: '訂單已取消／拒絕（如已匯款請聯絡客服，退款僅退回原付款帳戶）',
+paid: '已付款，交付處理中',
+delivered: '已交付',
+expired: '訂單已逾期取消',
+failed: '付款失敗',
+paid_out_of_stock: '已確認收款但庫存不足，客服將主動聯繫補發或全額退款（退回原付款帳戶）',
+};
+async function submitStatus(ev) {
+ev.preventDefault();
+const orderId = $('#st-order').value.trim();
+const email = $('#st-email').value.trim();
+const box = $('#status-result');
+box.innerHTML = '';
+if (demoMode) {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+if (demo && demo.id === orderId) {
+box.innerHTML = '<div class="msg info">示範訂單 ' + demo.id + '：' + nt(demo.totalTwd)
++ '｜狀態：' + (STATUS_TEXT[demo.status] || demo.status || '待付款') + '（模擬資料）</div>';
+} else {
+showMsg('#status-msg', '示範模式：查無此訂單。正式上線後可查詢真實訂單。', 'info');
+}
+return;
+}
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/orders/' + encodeURIComponent(orderId)
++ '/status?email=' + encodeURIComponent(email));
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+showMsg('#status-msg', '查無此訂單，請確認訂單編號與 Email 是否正確。', 'err');
+return;
+}
+const o = data.order;
+let html = '<div class="summary"><div class="row"><span>狀態</span><span>'
++ (STATUS_TEXT[o.status] || o.status) + '</span></div>'
++ '<div class="row"><span>金額</span><span>' + nt(o.totalTwd) + '</span></div></div>';
+if (o.deliveryToken) {
+html += '<p style="margin-top:14px"><a class="btn" href="#/delivery?token='
++ encodeURIComponent(o.deliveryToken) + '">開啟交付頁面（只能開啟一次）</a></p>';
+} else if (o.deliveryViewed) {
+html += '<p class="sub" style="margin-top:14px">交付內容已被開啟過。如需協助請聯絡客服。</p>';
+}
+box.innerHTML = html;
+$('#status-msg').className = 'msg';
+} catch {
+showMsg('#status-msg', '連不上商店伺服器，請稍後再試。', 'err');
+}
+}
+
+/* ---------------- 交付頁 ---------------- */
+let deliveryLoadedFor = '';
+async function loadDelivery() {
+const q = new URLSearchParams((location.hash.split('?')[1] || ''));
+const token = q.get('token') || '';
+if (deliveryLoadedFor === token && token) return;
+deliveryLoadedFor = token;
+const payloadEl = $('#delivery-payload');
+const copyBtn = $('#delivery-copy');
+payloadEl.style.display = 'none';
+copyBtn.style.display = 'none';
+
+if (demoMode || token.startsWith('DEMO')) {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+const p = demo? PRODUCTS[demo.productId]: null;
+showMsg('#delivery-msg', '示範模式：以下為模擬交付內容，不是真實帳號。', 'info');
+payloadEl.textContent = '\n商品：' + (p? p.name + '・' + p.variant: '示範商品')
++ '\n帳號：（示範）demo-account\n密碼／登入資訊：（示範）demo-secret\n'
++ '正式上線後，這裡會顯示你購買的真實帳號資訊，且只能開啟一次。';
+payloadEl.style.display = '';
+copyBtn.style.display = '';
+return;
+}
+if (!token) {
+showMsg('#delivery-msg', '缺少交付連結參數，請從 Email 或訂單查詢頁開啟交付連結。', 'err');
+return;
+}
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/delivery/' + encodeURIComponent(token));
+const data = await res.json().catch(() => ({}));
+if (res.status === 410) {
+showMsg('#delivery-msg', '此交付連結已被開啟過，無法再次顯示。如需協助請聯絡客服並提供訂單編號。', 'err');
+return;
+}
+if (!res.ok) {
+showMsg('#delivery-msg', '交付連結無效，請確認連結是否完整，或聯絡客服。', 'err');
+return;
+}
+const p = PRODUCTS[data.productId];
+const body = typeof data.payload === 'string'
+? data.payload: JSON.stringify(data.payload, null, 2);
+payloadEl.textContent = (p? '商品：' + p.name + '・' + p.variant + '\n': '') + body;
+payloadEl.style.display = '';
+copyBtn.style.display = '';
+$('#delivery-msg').className = 'msg';
+} catch {
+showMsg('#delivery-msg', '連不上商店伺服器，交付連結尚未被使用，請稍後重新整理再試。', 'err');
+deliveryLoadedFor = '';
+}
+}
+
+/* ---------------- 管理員後台 ---------------- */
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
+(c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function adminToken() { return sessionStorage.getItem('rm-admin-token') || ''; }
+async function submitAdmin(ev) {
+ev.preventDefault();
+const token = $('#admin-token').value.trim();
+if (token) sessionStorage.setItem('rm-admin-token', token);
+await loadAdminOrders();
+}
+async function loadAdminOrders() {
+const box = $('#admin-orders');
+if (demoMode) {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+box.innerHTML = '<div class="msg info">示範模式：以下為模擬訂單，確認／拒絕皆為模擬。</div>'
++ (demo ? adminOrderCard({
+id: demo.id, product_id: demo.productId, email: demo.email,
+payment_method: demo.paymentMethod, total_twd: demo.totalTwd,
+status: demo.status || 'pending', proof: demo.proof || null,
+amountMismatch: Boolean(demo.proof && (
+(demo.proof.method === 'bank' && Number(demo.proof.amount) !== demo.totalTwd)
+|| (demo.proof.method === 'apple' && Number(demo.proof.totalAmount || 0) < demo.totalTwd))),
+}, true) : '<p class="sub">尚無示範訂單，先到商品頁下單並送出付款資訊。</p>');
+bindAdminButtons();
+return;
+}
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/orders?limit=50', {
+headers: { authorization: 'Bearer ' + adminToken() },
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+showMsg('#admin-msg', res.status === 401 ? 'Token 不正確。' : '載入失敗，請稍後再試。', 'err');
+return;
+}
+$('#admin-msg').className = 'msg';
+box.innerHTML = '<p style="margin:0 0 14px">'
++ '<button class="btn small ghost" id="admin-export-csv" type="button">匯出紀錄 CSV</button> '
++ '<button class="btn small ghost" id="admin-export-json" type="button">匯出紀錄 JSON</button></p>'
++ (data.orders.length
+? data.orders.map((o) => adminOrderCard(o, false)).join('')
+: '<p class="sub">目前沒有訂單。</p>');
+bindAdminButtons();
+$('#admin-export-csv').addEventListener('click', () => downloadExport('csv'));
+$('#admin-export-json').addEventListener('click', () => downloadExport('json'));
+} catch {
+showMsg('#admin-msg', '連不上商店伺服器。', 'err');
+}
+}
+function adminOrderCard(o, isDemo) {
+const p = PRODUCTS[o.product_id];
+let proofHtml = '<div>付款證明：尚未送出</div>';
+if (o.proof && o.proof.method === 'bank') {
+proofHtml = '<div>匯款人姓名：<b>' + escHtml(o.proof.payerName) + '</b>'
++ '｜末五碼：<b>' + escHtml(o.proof.lastFive) + '</b>'
++ '｜金額：<b>' + nt(o.proof.amount) + '</b>'
++ '｜時間：' + escHtml(o.proof.paidAtText) + '</div>';
+} else if (o.proof && o.proof.method === 'apple') {
+const entries = o.proof.entries && o.proof.entries.length
+? o.proof.entries : [{ serial: o.proof.serial, amount: o.proof.totalAmount }];
+proofHtml = '<div class="serialbox">Apple 點數共 ' + entries.length + ' 張，面額合計 <b>'
++ nt(o.proof.totalAmount || entries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0))
++ '</b>（訂單 ' + nt(o.total_twd) + '）'
++ entries.map((e, i) => '<br>第 ' + (i + 1) + ' 張：<b>' + escHtml(e.serial)
++ '</b>｜面額 ' + nt(e.amount)).join('')
++ '<br><span class="sub">請逐張與下方序號照片核對序號與面額，避免打錯。</span></div>';
+}
+const uploads = o.proofUploads || [];
+let proofImageHtml = '';
+if (isDemo && o.proof && o.proof.method === 'apple' && o.proof.entries) {
+proofImageHtml = o.proof.entries.map((e, i) => e.proofImageDataUrl
+? '<div class="admin-proof"><img src="' + e.proofImageDataUrl
++ '" alt="第 ' + (i + 1) + ' 張序號照片（示範本機預覽）"><div class="sub">第 '
++ (i + 1) + ' 張序號照片</div></div>' : '').join('');
+} else if (isDemo && o.proof && (o.proof.proofImageDataUrl || demoProofImageUrl)) {
+proofImageHtml = '<div class="admin-proof"><img src="'
++ (o.proof.proofImageDataUrl || demoProofImageUrl)
++ '" alt="付款證明圖片（示範本機預覽）"></div>';
+} else if (uploads.length) {
+proofImageHtml = uploads.map((u) =>
+'<div class="admin-proof"><img data-proof-img="' + escHtml(u.id) + '" alt="付款證明圖片載入中">'
++ '<div><div class="sub">' + (u.kind === 'bank_receipt' ? '匯款明細截圖'
+: '第 ' + ((u.slot_index || 0) + 1) + ' 張 Apple 序號照片')
++ '｜' + Math.round(u.size / 1024) + ' KB'
++ (u.delete_after ? '｜預定刪除：' + new Date(u.delete_after).toLocaleDateString('zh-TW') : '')
++ '</div><button class="btn small ghost" data-proof-delete="' + escHtml(u.id)
++ '" type="button">刪除證明圖片</button></div></div>').join('');
+} else if (o.proof) {
+proofImageHtml = '<div class="warnbox">警告：此訂單沒有付款證明圖片，請勿直接確認，先聯絡買家補上。</div>';
+}
+const fraudNote = o.proof
+? '<div class="warnbox">截圖可偽造，確認前請核對銀行實際入帳'
++ (o.payment_method === 'bank' ? '（金額、末五碼、匯款人帳號與收款帳號）' : '，並逐張核對手打序號、面額與照片一致')
++ '。</div>' : '';
+const warn = o.amountMismatch
+? '<div class="warnbox"><b>警告：付款金額與訂單金額不符！</b>訂單 ' + nt(o.total_twd)
++ '，回報金額 ' + nt(o.proof.method === 'apple' ? o.proof.totalAmount : o.proof.amount)
++ '。請勿交付，核對後拒絕並退回原付款帳戶／原付款方式。</div>'
+: '';
+const canAct = ['pending', 'awaiting_confirmation', 'expired'].includes(o.status);
+const madeToOrder = isMadeToOrderId(o.product_id);
+const confirmLabel = madeToOrder ? '確認收款，進入客服處理中' : '確認收款並發號';
+const fulfillHtml = o.status === 'procuring'
+? '<div class="fulfill-box"><label>交付內容（處理完成後貼上，客人以一次性連結領取）</label>'
++ '<textarea data-fulfill-text="' + escHtml(o.id) + '" placeholder="例：帳號／登入資訊／指定位置／領取驗證碼方式等"></textarea>'
++ '<p style="margin:10px 0 0"><button class="btn small" data-admin-fulfill="' + escHtml(o.id)
++ '" type="button">送出交付內容</button> '
++ '<button class="btn small ghost" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕（退款）</button></p></div>'
+: '';
+return '<div class="card" style="margin-bottom:14px">'
++ '<div><b>' + escHtml(o.id) + '</b>｜' + escHtml(p ? p.name + '・' + p.variant : o.product_id)
++ '｜' + nt(o.total_twd) + '｜' + (o.payment_method === 'bank' ? '銀行匯款' : 'Apple 點數') + '</div>'
++ '<div>狀態：' + escHtml(STATUS_TEXT[o.status] || o.status) + '｜Email：' + escHtml(o.email) + '</div>'
++ proofHtml + proofImageHtml + fraudNote + warn + fulfillHtml
++ (canAct
+? '<p style="margin:12px 0 0"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button> '
++ '<button class="btn small ghost" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕</button></p>'
+: '')
++ '</div>';
+}
+function bindAdminButtons() {
+$$('[data-proof-img]').forEach(async (img) => {
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/proof-uploads/' + encodeURIComponent(img.dataset.proofImg), {
+headers: { authorization: 'Bearer ' + adminToken() },
+});
+if (!res.ok) throw new Error('load failed');
+img.src = URL.createObjectURL(await res.blob());
+} catch { img.alt = '證明圖片載入失敗（HEIC 可能需下載後查看）'; }
+});
+$$('[data-proof-delete]').forEach((btn) =>
+btn.addEventListener('click', () => deleteProofImage(btn.dataset.proofDelete)));
+$$('[data-admin-confirm]').forEach((btn) =>
+btn.addEventListener('click', () => adminOrderAction(btn.dataset.adminConfirm, 'confirm')));
+$$('[data-admin-reject]').forEach((btn) =>
+btn.addEventListener('click', () => adminOrderAction(btn.dataset.adminReject, 'reject')));
+$$('[data-admin-fulfill]').forEach((btn) =>
+btn.addEventListener('click', () => adminFulfill(btn.dataset.adminFulfill)));
+}
+async function deleteProofImage(uploadId) {
+if (demoMode) return;
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/proof-uploads/' + encodeURIComponent(uploadId), {
+method: 'DELETE',
+headers: { authorization: 'Bearer ' + adminToken() },
+});
+if (!res.ok) throw new Error('delete failed');
+await loadAdminOrders();
+} catch {
+showMsg('#admin-msg', '刪除證明圖片失敗，請稍後再試。', 'err');
+}
+}
+async function adminOrderAction(orderId, action) {
+if (demoMode) {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+if (demo && demo.id === orderId) {
+demo.status = action === 'confirm'
+? (isMadeToOrderId(demo.productId) ? 'procuring' : 'delivered')
+: 'rejected';
+sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
+}
+await loadAdminOrders();
+if (action === 'confirm' && demo && !isMadeToOrderId(demo.productId)) {
+location.hash = '#/delivery?token=DEMO'; route();
+}
+return;
+}
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/orders/' + encodeURIComponent(orderId) + '/' + action, {
+method: 'POST',
+headers: { authorization: 'Bearer ' + adminToken() },
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+showMsg('#admin-msg', '操作失敗：' + (data.error || res.status), 'err');
+return;
+}
+if (data.outOfStock) {
+showMsg('#admin-msg', '已確認收款但庫存不足，訂單已標記待人工處理（補發或退款回原帳戶）。', 'err');
+} else if (data.procuring) {
+showMsg('#admin-msg', '已確認收款，訂單進入「客服處理中」。處理完成後在該訂單貼上交付內容送出。', 'ok');
+}
+await loadAdminOrders();
+} catch {
+showMsg('#admin-msg', '連不上商店伺服器。', 'err');
+}
+}
+
+async function adminFulfill(orderId) {
+const ta = document.querySelector('[data-fulfill-text="' + orderId + '"]');
+const payload = ta ? ta.value.trim() : '';
+if (!payload) { showMsg('#admin-msg', '請先填寫交付內容。', 'err'); return; }
+if (demoMode) {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+if (demo && demo.id === orderId) {
+demo.status = 'delivered';
+demo.deliveryPayload = payload;
+sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
+}
+await loadAdminOrders();
+location.hash = '#/delivery?token=DEMO'; route();
+return;
+}
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/orders/' + encodeURIComponent(orderId) + '/fulfill', {
+method: 'POST',
+headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminToken() },
+body: JSON.stringify({ payload }),
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) {
+showMsg('#admin-msg', '交付失敗：' + (data.message || data.error || res.status), 'err');
+return;
+}
+showMsg('#admin-msg', '交付內容已送出，客人可至訂單查詢頁領取一次性交付連結。', 'ok');
+await loadAdminOrders();
+} catch {
+showMsg('#admin-msg', '連不上商店伺服器。', 'err');
+}
+}
+
+/* CPM2 批量匯入（前端預覽解析與後端規則一致） */
+function parseBulkPreview(text) {
+const seen = new Set();
+let valid = 0, duplicates = 0, invalid = 0;
+for (const raw of String(text || '').split(/\r?\n/)) {
+const line = raw.trim();
+if (!line) continue;
+let account = '', password = '';
+if (line.includes('----')) {
+const at = line.indexOf('----');
+account = line.slice(0, at).trim(); password = line.slice(at + 4).trim();
+} else if (line.includes(',')) {
+const at = line.indexOf(',');
+account = line.slice(0, at).replace(/^"|"$/g, '').trim();
+password = line.slice(at + 1).replace(/^"|"$/g, '').trim();
+} else if (line.includes('\t')) {
+const parts = line.split('\t');
+account = (parts[0] || '').trim(); password = parts.slice(1).join('\t').trim();
+}
+if (['account', '帳號', '账号'].includes(account.toLowerCase())
+&& ['password', '密碼', '密码'].includes(password.toLowerCase())) continue;
+if (!account || !password) { invalid++; continue; }
+const key = account.toLowerCase();
+if (seen.has(key)) { duplicates++; continue; }
+seen.add(key); valid++;
+}
+return { valid, duplicates, invalid };
+}
+async function bulkText() {
+const fileInput = $('#bulk-file');
+const file = fileInput && fileInput.files && fileInput.files[0];
+if (file) return await file.text();
+return $('#bulk-text').value;
+}
+async function previewBulk() {
+const text = await bulkText();
+const r = parseBulkPreview(text);
+showMsg('#bulk-msg', '預覽：可匯入 ' + r.valid + ' 筆，批次內重複 ' + r.duplicates
++ ' 筆，格式不正確 ' + r.invalid + ' 筆。（與現有庫存重複者匯入時自動略過）',
+r.valid ? 'info' : 'err');
+}
+async function importBulk() {
+const token = $('#admin-token').value.trim();
+if (token) sessionStorage.setItem('rm-admin-token', token);
+const text = await bulkText();
+const r = parseBulkPreview(text);
+if (!r.valid) { showMsg('#bulk-msg', '沒有可匯入的帳號，請檢查格式。', 'err'); return; }
+if (demoMode) {
+showMsg('#bulk-msg', '示範模式：模擬匯入 ' + r.valid + ' 筆（未實際寫入庫存）。', 'info');
+return;
+}
+const btn = $('#bulk-import');
+btn.disabled = true; btn.textContent = '匯入中…';
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/inventory/bulk', {
+method: 'POST',
+headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminToken() },
+body: JSON.stringify({ productId: $('#bulk-product').value, text }),
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) throw new Error(data.message || data.error || 'import failed');
+showMsg('#bulk-msg', '匯入完成：新增 ' + data.added + ' 筆，批次內重複 '
++ data.duplicatesInBatch + ' 筆，與現有庫存重複 ' + data.duplicatesExisting
++ ' 筆，格式不正確 ' + data.invalid + ' 筆。', 'ok');
+} catch (err) {
+showMsg('#bulk-msg', '匯入失敗：' + ((err && err.message) || '請稍後再試')
++ '（請確認 ADMIN_TOKEN 是否正確）', 'err');
+} finally {
+btn.disabled = false; btn.textContent = '匯入庫存';
+}
+}
+
+async function downloadExport(format) {
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/export?format=' + format, {
+headers: { authorization: 'Bearer ' + adminToken() },
+});
+if (!res.ok) throw new Error('export failed');
+const blob = await res.blob();
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'rm-studio-orders.' + format;
+a.click();
+URL.revokeObjectURL(a.href);
+} catch {
+showMsg('#admin-msg', '匯出失敗，請稍後再試。', 'err');
+}
+}
+
+/* ---------------- 初始化 ---------------- */
+document.addEventListener('DOMContentLoaded', () => {
+applyConfigText();
+renderDisneyPlans();
+setDemoMode(demoMode,!CONFIG.API_BASE? '尚未串接商店後端。': '');
+refreshStock();
+$$('[data-buy]').forEach((btn) =>
+btn.addEventListener('click', () => goCheckout(btn.dataset.buy)));
+$$('input[name="pay"]').forEach((el) => el.addEventListener('change', updateSummary));
+$('#checkout-form').addEventListener('submit', submitCheckout);
+$('#status-form').addEventListener('submit', submitStatus);
+$('#proof-form').addEventListener('submit', submitProof);
+bindProofPreview('#proof-bank-image', '#proof-bank-preview');
+resetAppleRows();
+$('#apple-add-row').addEventListener('click', () => addAppleRow(''));
+$('#bulk-preview').addEventListener('click', previewBulk);
+$('#bulk-import').addEventListener('click', importBulk);
+$('#demo-confirm-btn').addEventListener('click', () => {
+const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
+if (demo) {
+demo.status = isMadeToOrderId(demo.productId) ? 'procuring' : 'delivered';
+sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
+}
+if (demo && isMadeToOrderId(demo.productId)) {
+showMsg('#proof-msg', '示範模式：已確認收款，訂單進入「客服處理中」。請到管理員後台貼上交付內容完成交付。', 'info');
+location.hash = '#/admin'; route(); loadAdminOrders();
+} else {
+location.hash = '#/delivery?token=DEMO'; route();
+}
+});
+$('#admin-form').addEventListener('submit', submitAdmin);
+if (adminToken()) $('#admin-token').value = adminToken();
+$('#delivery-copy').addEventListener('click', async () => {
+try {
+await navigator.clipboard.writeText($('#delivery-payload').textContent);
+$('#delivery-copy').textContent = '已複製';
+} catch { /* clipboard unavailable */}
+});
+route();
+});
+</script>
+</body>
+</html>
