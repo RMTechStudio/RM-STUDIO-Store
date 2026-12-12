@@ -93,6 +93,10 @@ h2{font-size:1.7rem;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
 .card .variant{color:var(--muted);font-size:.95rem}
 .price{font-size:2.15rem;font-weight:800;margin:14px 0 0;letter-spacing:-.02em}
 .price small{font-size:.9rem;color:var(--muted);font-weight:600}
+.price .was{font-size:1.05rem;color:var(--muted);font-weight:600;text-decoration:line-through;margin-right:8px}
+.price .sale-tag{font-size:.8rem;color:#fff;background:var(--err);border-radius:999px;padding:2px 10px;vertical-align:middle;margin-left:8px;font-weight:700}
+.sale-countdown{color:var(--err);font-size:.92rem;font-weight:700;margin-top:4px}
+.plan .was{text-decoration:line-through;color:var(--muted);font-size:.85em;margin-right:4px}
 .per{color:var(--muted);font-size:.9rem;margin-bottom:16px}
 .card ul{margin:0 0 18px;padding-left:1.2em;color:#3a3a3c;flex:1}
 .card ul li{margin:5px 0}
@@ -406,6 +410,7 @@ footer a{color:var(--text)}
           <h3>CPM2 成品號</h3>
           <div class="variant">標準版</div>
           <div class="price" data-price-for="cpm2-300">NT$300</div>
+          <div class="sale-countdown" data-sale-countdown-for="cpm2-300" style="display:none"></div>
           <div class="per">一次付款，帳號歸你</div>
           <ul>
             <li>5,000 萬綠鈔、300 C 幣</li>
@@ -420,6 +425,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" data-buy="cpm2-300">立即購買</button>
             <button class="btn ghost" data-add-cart="cpm2-300">加入購物車</button>
+            <button class="btn ghost" data-stock-alert="cpm2-300" style="display:none">到貨通知我</button>
           </div>
         </article>
 
@@ -429,6 +435,7 @@ footer a{color:var(--text)}
           <h3>CPM2 成品號</h3>
           <div class="variant">推薦版・金幣大幅升級</div>
           <div class="price" data-price-for="cpm2-500">NT$500</div>
+          <div class="sale-countdown" data-sale-countdown-for="cpm2-500" style="display:none"></div>
           <div class="per">一次付款，帳號歸你</div>
           <ul>
             <li><b>10,000+ 金幣</b>（標準版為 300 C 幣）</li>
@@ -444,6 +451,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" data-buy="cpm2-500">立即購買</button>
             <button class="btn ghost" data-add-cart="cpm2-500">加入購物車</button>
+            <button class="btn ghost" data-stock-alert="cpm2-500" style="display:none">到貨通知我</button>
           </div>
         </article>
 
@@ -452,6 +460,7 @@ footer a{color:var(--text)}
           <h3>Disney+ 共享獨立位置</h3>
           <div class="variant">4K 高級會員・獨立觀影位置</div>
           <div class="price" id="disney-price">NT$99</div>
+          <div class="sale-countdown" id="disney-sale-countdown" style="display:none"></div>
           <div class="per" id="disney-per">30 天方案</div>
           <div class="plans" id="disney-plans" role="group" aria-label="Disney+ 方案選擇"></div>
           <div class="warnbox"><b>重要：限一台裝置使用。</b>首次登入後請勿登出、勿更換裝置，否則可能無法再次領取登入驗證碼；請先決定要用手機、平板還是電視觀看，再進行首次登入。只能使用指定給你的觀影位置，請勿修改密碼或動到其他人的位置。</div>
@@ -867,6 +876,7 @@ footer a{color:var(--text)}
         <button type="button" data-admin-tab="import">匯入</button>
         <button type="button" data-admin-tab="products">商品</button>
         <button type="button" data-admin-tab="coupons">優惠碼</button>
+        <button type="button" data-admin-tab="blacklist">黑名單</button>
         <button type="button" data-admin-tab="settings">設定</button>
       </div>
       <div id="admin-panel-overview" class="admin-panel on">
@@ -981,6 +991,22 @@ footer a{color:var(--text)}
           </form>
         </div>
       </div>
+      <div id="admin-panel-blacklist" class="admin-panel">
+        <h3 style="margin:0 0 6px">黑名單</h3>
+        <p class="sub">黑名單內的 Email（不分大小寫）或帳號將無法下單，結帳時會顯示「此帳號已被限制下單」。也可以在訂單卡按「封鎖此客人」直接加入。</p>
+        <div class="msg" id="admin-blacklist-msg" role="alert"></div>
+        <div id="admin-blacklist-list"><p class="sub">載入後顯示黑名單。</p></div>
+        <div class="admin-section">
+          <h3 style="margin:0 0 6px">新增黑名單</h3>
+          <form id="admin-blacklist-add" novalidate>
+            <div class="admin-form-grid">
+              <div><label for="bl-email">Email（必填）</label><input type="email" id="bl-email" autocomplete="off"></div>
+              <div><label for="bl-reason">原因（選填）</label><input type="text" id="bl-reason" autocomplete="off" placeholder="例：惡意棄單"></div>
+            </div>
+            <p style="margin-top:14px"><button class="btn small danger" type="submit">加入黑名單</button></p>
+          </form>
+        </div>
+      </div>
       <div id="admin-panel-settings" class="admin-panel">
         <h3 style="margin:0 0 6px">商店設定</h3>
         <p class="sub">公告橫幅、會員折扣等級與庫存低量門檻。會員折扣率以小數填寫（例：0.05＝5%）。</p>
@@ -998,8 +1024,9 @@ footer a{color:var(--text)}
           <label for="set-low-stock">庫存低量門檻（可用庫存 ≤ 此數時總覽警告）</label>
           <input type="number" id="set-low-stock" min="0" step="1" inputmode="numeric" value="5">
           <p style="margin-top:16px"><button class="btn small" type="submit">儲存設定</button>
-          <button class="btn small ghost" type="button" id="admin-test-notify">傳送測試通知</button></p>
-          <p class="sub">測試通知會傳到已設定的 Telegram／Email，確認新訂單通知能收到。</p>
+          <button class="btn small ghost" type="button" id="admin-test-notify">傳送測試通知</button>
+          <button class="btn small ghost" type="button" id="admin-telegram-webhook">啟用 Telegram 按鈕</button></p>
+          <p class="sub">測試通知會傳到已設定的 Telegram／Email，確認新訂單通知能收到。「啟用 Telegram 按鈕」註冊 webhook 後，付款證明待確認通知會附「✅ 確認收款發號／❌ 拒絕訂單」按鈕，可直接在 Telegram 一鍵處理（只需啟用一次）。</p>
         </form>
       </div>
       </div>
@@ -1066,7 +1093,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-2</div>
+    <div class="version">v2026.12.13-3</div>
   </div>
 </footer>
 
@@ -1108,7 +1135,8 @@ const PRODUCTS = {
 'disney-180': { name: 'Disney+ 共享獨立位置', variant: '180 天', price: 399, fulfillment: 'made_to_order'},
 'disney-365': { name: 'Disney+ 共享獨立位置', variant: '365 天', price: 749, fulfillment: 'made_to_order'},
 };
-Object.values(PRODUCTS).forEach((x) => { x.description = ''; x.stockAvailable = null; x.available = true; });
+Object.values(PRODUCTS).forEach((x) => { x.description = ''; x.stockAvailable = null; x.available = true;
+x.salePriceTwd = null; x.saleStartAt = null; x.saleEndAt = null; });
 const KNOWN_PRODUCT_IDS = ['cpm2-300', 'cpm2-500', 'disney-30', 'disney-90', 'disney-180', 'disney-365'];
 const isMadeToOrderId = (id) => Boolean(String(id || '').startsWith('disney-')
 || (PRODUCTS[id] && PRODUCTS[id].fulfillment === 'made_to_order'));
@@ -1129,6 +1157,72 @@ let appliedCoupon = '';
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const nt = (n) => 'NT$' + Number(n || 0).toLocaleString('zh-TW');
+/* ---------------- 限時特價（後端為準，前台同步顯示） ---------------- */
+function saleActive(prod, now) {
+if (!prod || prod.salePriceTwd == null) return false;
+const t = now || Date.now();
+if (prod.saleStartAt != null && t < prod.saleStartAt) return false;
+if (prod.saleEndAt != null && t >= prod.saleEndAt) return false;
+return prod.salePriceTwd > 0 && prod.salePriceTwd < prod.price;
+}
+function effectivePrice(prod) {
+if (!prod) return 0;
+return saleActive(prod) ? Number(prod.salePriceTwd) : Number(prod.price) || 0;
+}
+function priceHtml(prod) {
+if (!prod) return '';
+if (!saleActive(prod)) return nt(prod.price);
+return '<span class="was">' + nt(prod.price) + '</span>' + nt(prod.salePriceTwd)
++ '<span class="sale-tag">限時特價</span>';
+}
+function saleCountdownText(prod) {
+if (!saleActive(prod) || prod.saleEndAt == null) return '';
+const ms = prod.saleEndAt - Date.now();
+if (ms <= 0) return '';
+const mins = Math.floor(ms / 60000);
+const days = Math.floor(mins / 1440);
+const hours = Math.floor((mins % 1440) / 60);
+const restMins = mins % 60;
+const parts = [];
+if (days) parts.push(days + ' 天');
+if (hours) parts.push(hours + ' 小時');
+if (!days) parts.push(restMins + ' 分鐘');
+return '特價倒數：剩 ' + parts.join(' ');
+}
+function updateSaleDisplays() {
+$$('[data-price-for]').forEach((el) => {
+const prod = PRODUCTS[el.dataset.priceFor];
+if (prod) el.innerHTML = priceHtml(prod);
+});
+$$('[data-sale-countdown-for]').forEach((el) => {
+const text = saleCountdownText(PRODUCTS[el.dataset.saleCountdownFor]);
+el.textContent = text;
+el.style.display = text ? '' : 'none';
+});
+const planId = ($('#disney-buy') && $('#disney-buy').dataset.buy) || 'disney-30';
+const plan = PRODUCTS[planId];
+if (plan && $('#disney-price')) $('#disney-price').innerHTML = priceHtml(plan);
+const cd = $('#disney-sale-countdown');
+if (cd) {
+const text = saleCountdownText(plan);
+cd.textContent = text;
+cd.style.display = text ? '' : 'none';
+}
+}
+/* datetime-local（台北時間）<-> epoch ms */
+function epochToTaipeiInput(ms) {
+if (ms == null) return '';
+const d = new Date(Number(ms) + 8 * 3600000);
+const pad = (n) => String(n).padStart(2, '0');
+return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate())
++ 'T' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+}
+function taipeiInputToEpoch(value) {
+if (!value) return null;
+const v = value.length === 16 ? value + ':00' : value;
+const ms = Date.parse(v + '+08:00');
+return Number.isFinite(ms) ? ms : null;
+}
 const formatRate = (rate) => {
 const r = Number(rate || 0);
 if (!r || r >= 1) return '無折扣';
@@ -1199,7 +1293,7 @@ return;
 let subtotal = 0;
 list.innerHTML = cart.map((line) => {
 const prod = PRODUCTS[line.productId];
-const price = prod ? Number(prod.price) || 0 : 0;
+const price = prod ? effectivePrice(prod) : 0;
 subtotal += price * line.qty;
 const max = maxQtyFor(line.productId);
 const unavailable = prod && prod.available === false;
@@ -1632,15 +1726,19 @@ const currentPlan = ($('#disney-buy') && $('#disney-buy').dataset.buy) || 'disne
 btn.setAttribute('aria-pressed', id === currentPlan ? 'true' : 'false');
 btn.disabled = PRODUCTS[id].available === false;
 btn.innerHTML = '<div class="d">' + p.variant + '</div>'
-+ '<div class="p">' + nt(p.price) + '</div>'
-+ '<div class="m">每月約 ' + nt(Math.round(p.price / (days / 30))) + '</div>';
++ '<div class="p">' + (saleActive(p)
+? '<span class="was">' + nt(p.price) + '</span>' + nt(p.salePriceTwd) : nt(p.price)) + '</div>'
++ '<div class="m">每月約 ' + nt(Math.round(effectivePrice(p) / (days / 30))) + '</div>';
 btn.addEventListener('click', () => selectDisneyPlan(id));
 box.appendChild(btn);
 }
 }
 function selectDisneyPlan(id) {
 const p = PRODUCTS[id];
-$('#disney-price').textContent = nt(p.price);
+$('#disney-price').innerHTML = priceHtml(p);
+const disneyCd = $('#disney-sale-countdown');
+if (disneyCd) { const t = saleCountdownText(p); disneyCd.textContent = t;
+disneyCd.style.display = t ? '' : 'none'; }
 $('#disney-per').textContent = p.variant + '方案';
 $('#disney-buy').dataset.buy = id;
 const addBtn = $('#disney-add-cart');
@@ -1679,11 +1777,18 @@ const out = prod.fulfillment === 'stock' && !(prod.stockAvailable > 0);
 return '<article class="card"><div class="card-media">' + escHtml(prod.name) + '</div>'
 + '<h3>' + escHtml(prod.name) + '</h3>'
 + (prod.variant ? '<div class="variant">' + escHtml(prod.variant) + '</div>' : '')
-+ '<div class="price">' + nt(prod.price) + '</div>'
++ '<div class="price" data-price-for="' + escHtml(p.id) + '">' + priceHtml(prod) + '</div>'
++ '<div class="sale-countdown" data-sale-countdown-for="' + escHtml(p.id) + '"'
++ (saleCountdownText(prod) ? '' : ' style="display:none"') + '>'
++ escHtml(saleCountdownText(prod)) + '</div>'
 + (prod.description ? '<p class="product-desc">' + escHtml(prod.description) + '</p>' : '')
 + '<div class="stock' + (out ? ' out' : '') + '">' + escHtml(stockText) + '</div>'
-+ '<div class="card-actions"><button class="btn" data-buy="' + escHtml(p.id) + '">立即購買</button>'
-+ '<button class="btn ghost" data-add-cart="' + escHtml(p.id) + '">加入購物車</button></div></article>';
++ '<div class="card-actions"><button class="btn" data-buy="' + escHtml(p.id) + '"'
++ (out ? ' disabled' : '') + '>立即購買</button>'
++ '<button class="btn ghost" data-add-cart="' + escHtml(p.id) + '"'
++ (out ? ' disabled' : '') + '>加入購物車</button>'
++ (out ? '<button class="btn ghost" data-stock-alert="' + escHtml(p.id) + '">到貨通知我</button>' : '')
++ '</div></article>';
 }).join('');
 }
 async function refreshStock() {
@@ -1704,15 +1809,21 @@ fulfillment: p.fulfillment || old.fulfillment || 'stock',
 description: p.description || '',
 stockAvailable: p.stockAvailable ?? null,
 available: true,
+salePriceTwd: p.salePriceTwd ?? p.sale_price_twd ?? null,
+saleStartAt: p.saleStartAt ?? p.sale_start_at ?? null,
+saleEndAt: p.saleEndAt ?? p.sale_end_at ?? null,
 };
 }
 KNOWN_PRODUCT_IDS.forEach((id) => {
 if (PRODUCTS[id]) PRODUCTS[id].available = Boolean(byId[id]);
 });
 renderAnnouncement(data.announcement || null);
-$$('[data-price-for]').forEach((el) => {
-const prod = PRODUCTS[el.dataset.priceFor];
-if (prod) el.textContent = nt(prod.price);
+updateSaleDisplays();
+$$('[data-stock-alert]').forEach((btn) => {
+const prod = PRODUCTS[btn.dataset.stockAlert];
+const out = prod && prod.available !== false && prod.fulfillment === 'stock'
+&& !(prod.stockAvailable > 0);
+btn.style.display = out ? '' : 'none';
 });
 $$('[data-desc-for]').forEach((el) => {
 const prod = PRODUCTS[el.dataset.descFor];
@@ -1739,7 +1850,10 @@ el.classList.add('out');
 }
 });
 KNOWN_PRODUCT_IDS.forEach((id) => {
-const off = PRODUCTS[id] && PRODUCTS[id].available === false;
+const prod = PRODUCTS[id];
+const off = prod && (prod.available === false
+|| (prod.fulfillment === 'stock' && prod.stockAvailable != null
+&& !(prod.stockAvailable > 0)));
 $$('[data-buy="' + id + '"], [data-add-cart="' + id + '"]').forEach((b) => {
 if (b.id === 'disney-buy' || b.id === 'disney-add-cart') return;
 b.disabled = Boolean(off);
@@ -1828,7 +1942,7 @@ product: PRODUCTS[x.productId] || null }));
 }
 function checkoutSubtotal() {
 return checkoutLineItems().reduce((sum, x) =>
-sum + (x.product ? Number(x.product.price) || 0 : 0) * x.qty, 0);
+sum + (x.product ? effectivePrice(x.product) : 0) * x.qty, 0);
 }
 function renderCheckout() {
 const lines = checkoutLineItems();
@@ -1869,7 +1983,7 @@ $('#checkout-items').innerHTML = lines.map((x) => '<div class="row"><span><b>'
 + '</b> × ' + x.qty
 + '<br><span class="meta">' + (isMadeToOrderId(x.productId)
 ? '客服處理交付' : '現貨自動發號') + '</span></span><span>'
-+ nt((x.product ? Number(x.product.price) || 0 : 0) * x.qty) + '</span></div>').join('');
++ nt((x.product ? effectivePrice(x.product) : 0) * x.qty) + '</span></div>').join('');
 const q = quoteState;
 const subtotal = q ? Number(q.subtotalTwd) : checkoutSubtotal();
 const memberD = q ? Number(q.memberDiscountTwd || 0) : 0;
@@ -2010,7 +2124,7 @@ productId: lines[0].productId,
 items: lines.map((x) => ({
 id: 'demo-item-' + x.productId, productId: x.productId,
 productName: x.product.name, variantLabel: x.product.variant,
-qty: x.qty, unitPriceTwd: Number(x.product.price) || 0,
+qty: x.qty, unitPriceTwd: effectivePrice(x.product),
 fulfillment: x.product.fulfillment, status: 'pending',
 })),
 email, paymentMethod, totalTwd: total, subtotalTwd: subtotal,
@@ -2512,14 +2626,15 @@ await loadAdminAll();
 }
 async function loadAdminAll() {
 await Promise.all([loadAdminStats(), loadAdminOrders(), loadAdminInventory(),
-loadAdminProducts(), loadAdminCoupons(), loadAdminSettings()]);
+loadAdminProducts(), loadAdminCoupons(), loadAdminSettings(), loadAdminBlacklist()]);
 }
 function switchAdminTab(name) {
 $$('[data-admin-tab]').forEach((b) => b.classList.toggle('on', b.dataset.adminTab === name));
-['overview', 'orders', 'inventory', 'import', 'products', 'coupons', 'settings'].forEach((t) =>
+['overview', 'orders', 'inventory', 'import', 'products', 'coupons', 'blacklist', 'settings'].forEach((t) =>
 $('#admin-panel-' + t).classList.toggle('on', t === name));
 if (name === 'products') loadAdminProducts();
 if (name === 'coupons') loadAdminCoupons();
+if (name === 'blacklist') loadAdminBlacklist();
 if (name === 'settings') loadAdminSettings();
 }
 const INV_STATUS_TEXT = { available: '可用', reserved: '保留中', delivered: '已售出', disabled: '已停用' };
@@ -2549,7 +2664,8 @@ const stockRows = (st.stock || []).map((x) => '<div class="bar-row"><span>'
 + (x.total ? Math.round(x.available / x.total * 100) : 0) + '%"></div></div><span>可用 '
 + x.available + '</span></div><div class="sub" style="margin:0 0 10px">保留中 ' + x.reserved
 + '｜已售出 ' + x.delivered + '｜已停用 ' + x.disabled
-+ '｜有問題 ' + (x.problem || 0) + '｜總計 ' + x.total + '</div>').join('');
++ '｜有問題 ' + (x.problem || 0) + '｜到貨登記 ' + (x.stockAlerts || 0)
++ '｜總計 ' + x.total + '</div>').join('');
 const lowStock = st.lowStock || [];
 const lowStockHtml = lowStock.length
 ? '<div class="low-stock"><h3>庫存低量警告（門檻 '
@@ -2568,6 +2684,7 @@ box.innerHTML = lowStockHtml + '<div class="stat-grid">'
 + card('待確認', st.awaitingConfirmation, '客服處理中 ' + st.procuring)
 + card('已交付', st.delivered, '會員訂單 ' + st.memberOrders + '｜會員 ' + st.members)
 + card('問題帳號', st.problemItems || 0, '庫存帳號篩選「有問題」查看')
++ card('到貨登記', st.stockAlerts || 0, '缺貨商品等待補貨通知的人數')
 + '</div><h3>近 7 日營收</h3>' + bars + '<h3 style="margin-top:24px">各商品庫存</h3>' + stockRows;
 } catch { box.innerHTML = '<p class="sub">連不上商店伺服器。</p>'; }
 }
@@ -2893,6 +3010,9 @@ return '<div class="admin-order">'
 ? '<div class="admin-actions"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button>'
 + '<button class="btn small danger" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕</button></div>'
 : '')
++ '<div class="admin-actions"><button class="btn small danger" data-admin-block="'
++ escHtml(o.email || '') + '" data-admin-block-uid="' + escHtml(o.user_uid || '')
++ '" type="button">封鎖此客人</button></div>'
 + '</div>';
 }
 function bindAdminButtons() {
@@ -2915,6 +3035,9 @@ btn.addEventListener('click', () => adminOrderAction(btn.dataset.adminReject, 'r
 $$('[data-admin-fulfill]').forEach((btn) =>
 btn.addEventListener('click', () =>
 adminFulfill(btn.dataset.adminFulfill, btn.dataset.orderItemId || '')));
+$$('[data-admin-block]').forEach((btn) =>
+btn.addEventListener('click', () =>
+blockCustomer(btn.dataset.adminBlock, btn.dataset.adminBlockUid || '')));
 }
 async function deleteProofImage(uploadId) {
 if (demoMode) return;
@@ -3019,6 +3142,102 @@ showMsg('#admin-msg', '連不上商店伺服器。', 'err');
 }
 
 
+/* ---------------- 後台：黑名單 ---------------- */
+let demoBlacklist = [];
+function renderAdminBlacklist(entries) {
+const box = $('#admin-blacklist-list');
+if (!box) return;
+box.innerHTML = entries.length ? entries.map((e) => '<div class="admin-item">'
++ '<div class="top"><b>' + escHtml(e.email) + '</b>'
++ '<span class="pill disabled">已封鎖</span></div>'
++ '<div class="meta">' + (e.reason ? '原因：' + escHtml(e.reason) + '｜' : '')
++ '加入：' + new Date(e.createdAt).toLocaleString('zh-TW') + '</div>'
++ '<div class="admin-actions"><button class="btn small ghost" type="button" data-bl-remove="'
++ escHtml(e.id) + '">移除黑名單</button></div></div>').join('')
+: '<p class="sub">黑名單目前是空的。</p>';
+$$('[data-bl-remove]').forEach((b) =>
+b.addEventListener('click', () => removeBlacklistEntry(b.dataset.blRemove)));
+}
+async function loadAdminBlacklist() {
+const box = $('#admin-blacklist-list');
+if (!box) return;
+if (demoMode) {
+renderAdminBlacklist(demoBlacklist);
+showMsg('#admin-blacklist-msg', '示範模式：黑名單為模擬，不會實際寫入。', 'info');
+return;
+}
+try {
+const { res, data } = await adminFetch('/api/admin/blacklist');
+if (!res.ok) {
+showMsg('#admin-blacklist-msg', data.message || '黑名單載入失敗，請確認管理員登入。', 'err');
+return;
+}
+$('#admin-blacklist-msg').className = 'msg';
+renderAdminBlacklist(data.blacklist || []);
+} catch { showMsg('#admin-blacklist-msg', '連不上商店伺服器。', 'err'); }
+}
+async function addBlacklistEntry(email, reason, userUid) {
+if (demoMode) {
+if (!demoBlacklist.some((e) => e.email === email)) {
+demoBlacklist.push({ id: 'demo-' + Date.now(), email, reason: reason || '',
+createdAt: Date.now() });
+}
+renderAdminBlacklist(demoBlacklist);
+return { ok: true, demo: true };
+}
+const { res, data } = await adminFetch('/api/admin/blacklist', {
+method: 'POST', headers: { 'content-type': 'application/json' },
+body: JSON.stringify({ email, reason: reason || undefined,
+userUid: userUid || undefined }),
+});
+if (!res.ok) throw new Error(data.message || '加入黑名單失敗，請稍後再試。');
+await loadAdminBlacklist();
+return { ok: true, duplicate: data.duplicate };
+}
+async function submitAdminBlacklistAdd(ev) {
+ev.preventDefault();
+const email = $('#bl-email').value.trim().toLowerCase();
+const reason = $('#bl-reason').value.trim();
+if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+showMsg('#admin-blacklist-msg', '請填寫正確的 Email。', 'err'); return;
+}
+try {
+const r = await addBlacklistEntry(email, reason, '');
+ev.target.reset();
+showMsg('#admin-blacklist-msg', r.demo
+? '示範模式：已模擬加入黑名單「' + email + '」（未實際寫入）。'
+: (r.duplicate ? '「' + email + '」已在黑名單中（已更新原因）。'
+: '已加入黑名單「' + email + '」，此帳號將無法下單。'), 'ok');
+} catch (err) { showMsg('#admin-blacklist-msg', err.message, 'err'); }
+}
+async function removeBlacklistEntry(id) {
+if (!confirm('確定移除此黑名單？移除後該客人可再次下單。')) return;
+if (demoMode) {
+demoBlacklist = demoBlacklist.filter((e) => e.id !== id);
+renderAdminBlacklist(demoBlacklist);
+showMsg('#admin-blacklist-msg', '示範模式：已模擬移除黑名單（未實際寫入）。', 'info');
+return;
+}
+const { res, data } = await adminFetch('/api/admin/blacklist/' + encodeURIComponent(id),
+{ method: 'DELETE' });
+if (!res.ok) {
+showMsg('#admin-blacklist-msg', data.message || '移除黑名單失敗，請稍後再試。', 'err');
+return;
+}
+await loadAdminBlacklist();
+showMsg('#admin-blacklist-msg', '已移除黑名單。', 'ok');
+}
+async function blockCustomer(email, userUid) {
+if (!email) { showMsg('#admin-msg', '此訂單沒有 Email，無法封鎖。', 'err'); return; }
+if (!confirm('確定封鎖客人 ' + email + '？之後此 Email／帳號將無法下單（可在「黑名單」分頁移除）。')) return;
+try {
+const r = await addBlacklistEntry(email.toLowerCase(), '訂單卡封鎖', userUid);
+showMsg('#admin-msg', r.demo
+? '示範模式：已模擬封鎖「' + email + '」（未實際寫入）。'
+: '已封鎖「' + email + '」，此帳號將無法下單。', 'ok');
+} catch (err) { showMsg('#admin-msg', err.message, 'err'); }
+}
+
 /* ---------------- 後台：商品／優惠碼／設定 ---------------- */
 let demoCoupons = [];
 function syncInventoryProductOptions(products) {
@@ -3055,7 +3274,8 @@ return '<div class="admin-item" data-ap-card="' + escHtml(id) + '">'
 + '<span class="pill ' + (x.active ? 'available' : 'disabled') + '">'
 + (x.active ? '上架中' : '已下架') + '</span></div>'
 + '<div class="meta">ID：' + escHtml(id)
-+ (x.stockAvailable != null ? '｜可用庫存 ' + escHtml(x.stockAvailable) : '') + '</div>'
++ (x.stockAvailable != null ? '｜可用庫存 ' + escHtml(x.stockAvailable) : '')
++ '｜到貨登記 ' + escHtml(x.stockAlerts || 0) + ' 人</div>'
 + '<div class="admin-form-grid">'
 + '<div><label>名稱</label><input type="text" data-ap-field="name" value="' + escHtml(x.name) + '"></div>'
 + '<div><label>規格</label><input type="text" data-ap-field="variantLabel" value="' + escHtml(variant) + '"></div>'
@@ -3064,6 +3284,12 @@ return '<div class="admin-item" data-ap-card="' + escHtml(id) + '">'
 + '<option value="stock"' + (x.fulfillment === 'stock' ? ' selected' : '') + '>現貨自動發號（stock）</option>'
 + '<option value="made_to_order"' + (x.fulfillment === 'made_to_order' ? ' selected' : '') + '>客服處理交付（made_to_order）</option></select></div>'
 + '<div><label>排序</label><input type="number" step="1" inputmode="numeric" data-ap-field="sort" value="' + escHtml(x.sort ?? 0) + '"></div>'
++ '<div><label>限時特價（NT$，留空＝無特價）</label><input type="number" min="0" step="1" inputmode="numeric" data-ap-field="salePriceTwd" value="'
++ escHtml(x.salePriceTwd ?? x.sale_price_twd ?? '') + '"></div>'
++ '<div><label>特價開始（台北時間）</label><input type="datetime-local" data-ap-field="saleStartAt" value="'
++ escHtml(epochToTaipeiInput(x.saleStartAt ?? x.sale_start_at ?? null)) + '"></div>'
++ '<div><label>特價結束（台北時間）</label><input type="datetime-local" data-ap-field="saleEndAt" value="'
++ escHtml(epochToTaipeiInput(x.saleEndAt ?? x.sale_end_at ?? null)) + '"></div>'
 + '</div>'
 + '<label>商品說明（顯示在商品卡）</label>'
 + '<textarea data-ap-field="description" style="min-height:80px">' + escHtml(x.description || '') + '</textarea>'
@@ -3085,6 +3311,8 @@ renderAdminProducts(Object.entries(PRODUCTS).map(([id, x]) => ({
 id, name: x.name, variantLabel: x.variant, priceTwd: x.price,
 description: x.description || '', fulfillment: x.fulfillment,
 active: x.available !== false, sort: 0, stockAvailable: x.stockAvailable,
+salePriceTwd: x.salePriceTwd, saleStartAt: x.saleStartAt, saleEndAt: x.saleEndAt,
+stockAlerts: 0,
 })));
 showMsg('#admin-products-msg', '示範模式：商品編輯為模擬，不會實際寫入。', 'info');
 return;
@@ -3102,6 +3330,7 @@ syncInventoryProductOptions(data.products || []);
 }
 function collectAdminProduct(card) {
 const get = (field) => card.querySelector('[data-ap-field="' + field + '"]');
+const saleRaw = get('salePriceTwd') ? get('salePriceTwd').value.trim() : '';
 return {
 name: get('name').value.trim(),
 variantLabel: get('variantLabel').value.trim(),
@@ -3110,6 +3339,9 @@ description: get('description').value.trim(),
 fulfillment: get('fulfillment').value,
 sort: Number(get('sort').value) || 0,
 active: get('active').checked,
+salePriceTwd: saleRaw === '' ? null : Number(saleRaw),
+saleStartAt: saleRaw === '' ? null : taipeiInputToEpoch(get('saleStartAt').value),
+saleEndAt: saleRaw === '' ? null : taipeiInputToEpoch(get('saleEndAt').value),
 };
 }
 async function saveAdminProduct(id) {
@@ -3119,12 +3351,24 @@ const body = collectAdminProduct(card);
 if (!body.name || !(body.priceTwd >= 0)) {
 showMsg('#admin-products-msg', '請填寫商品名稱與正確價格。', 'err'); return;
 }
+if (body.salePriceTwd !== null) {
+if (!(body.salePriceTwd > 0) || body.salePriceTwd >= body.priceTwd) {
+showMsg('#admin-products-msg', '特價須大於 0 且低於原價。', 'err'); return;
+}
+if (body.saleStartAt !== null && body.saleEndAt !== null
+&& body.saleEndAt <= body.saleStartAt) {
+showMsg('#admin-products-msg', '特價結束時間須晚於開始時間。', 'err'); return;
+}
+}
 if (demoMode) {
 if (PRODUCTS[id]) Object.assign(PRODUCTS[id], {
 name: body.name, variant: body.variantLabel, price: body.priceTwd,
 description: body.description, fulfillment: body.fulfillment,
-available: body.active,
+available: body.active, salePriceTwd: body.salePriceTwd,
+saleStartAt: body.saleStartAt, saleEndAt: body.saleEndAt,
 });
+updateSaleDisplays();
+renderDisneyPlans();
 showMsg('#admin-products-msg', '示範模式：已模擬儲存商品「' + body.name + '」（未實際寫入）。', 'info');
 return;
 }
@@ -3485,8 +3729,50 @@ document.addEventListener('click', (ev) => {
 const buy = ev.target.closest ? ev.target.closest('[data-buy]') : null;
 if (buy && !buy.disabled) { goCheckout(buy.dataset.buy); return; }
 const add = ev.target.closest ? ev.target.closest('[data-add-cart]') : null;
-if (add && !add.disabled) addToCart(add.dataset.addCart, add);
+if (add && !add.disabled) { addToCart(add.dataset.addCart, add); return; }
+const alertBtn = ev.target.closest ? ev.target.closest('[data-stock-alert]') : null;
+if (alertBtn && !alertBtn.disabled) registerStockAlert(alertBtn.dataset.stockAlert, alertBtn);
 });
+async function registerStockAlert(productId, btn) {
+const prod = PRODUCTS[productId];
+const label = prod ? prod.name + (prod.variant ? '・' + prod.variant : '') : productId;
+if (demoMode) {
+alert('示範模式：已模擬登記「' + label + '」到貨通知（未實際寫入）。');
+return;
+}
+if (!currentUser) {
+alert('到貨通知需先登入，補貨後會寄 Email 通知你。');
+location.hash = '#/login'; route();
+return;
+}
+if (btn) btn.disabled = true;
+try {
+const token = await getIdToken();
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/stock-alerts', {
+method: 'POST',
+headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+body: JSON.stringify({ productId }),
+});
+const data = await res.json().catch(() => ({}));
+if (res.status === 401) {
+alert('登入已失效，請重新登入後再登記。');
+location.hash = '#/login'; route();
+return;
+}
+if (!res.ok) throw new Error(data.message || '登記失敗，請稍後再試。');
+alert(data.duplicate
+? '你已登記過「' + label + '」到貨通知，補貨後會寄 Email 通知你。'
+: '已登記「' + label + '」到貨通知，補貨後會寄 Email 到你的登入信箱。');
+if (btn) btn.textContent = '已登記到貨通知 ✓';
+} catch (err) {
+alert((err && err.message) || '登記失敗，請稍後再試。');
+} finally { if (btn) btn.disabled = false; }
+}
+setInterval(() => {
+updateSaleDisplays();
+renderDisneyPlans();
+if ($('#view-cart') && $('#view-cart').classList.contains('active')) renderCart();
+}, 60000);
 updateCartBadge();
 $('#announcement-close').addEventListener('click', closeAnnouncement);
 $('#cart-checkout').addEventListener('click', goCartCheckout);
@@ -3495,6 +3781,7 @@ $('#coupon-code').addEventListener('keydown', (ev) => {
 if (ev.key === 'Enter') { ev.preventDefault(); applyCoupon(); }
 });
 $('#admin-product-add').addEventListener('submit', submitAdminProductAdd);
+$('#admin-blacklist-add').addEventListener('submit', submitAdminBlacklistAdd);
 $('#admin-coupon-add').addEventListener('submit', submitAdminCouponAdd);
 $('#admin-settings-form').addEventListener('submit', submitAdminSettings);
 const testNotifyBtn = $('#admin-test-notify');
@@ -3510,6 +3797,17 @@ else if (!c.telegram && !c.email) showMsg('#admin-settings-msg', '尚未設定�
 else showMsg('#admin-settings-msg', '通知傳送失敗，請檢查 token／chat id 是否正確、是否已先跟 bot 說話。', 'err');
 } catch { showMsg('#admin-settings-msg', '連不上商店伺服器。', 'err'); }
 finally { testNotifyBtn.disabled = false; }
+});
+const telegramWebhookBtn = $('#admin-telegram-webhook');
+if (telegramWebhookBtn) telegramWebhookBtn.addEventListener('click', async () => {
+if (demoMode) { showMsg('#admin-settings-msg', '示範模式：不實際註冊 Telegram webhook。', 'info'); return; }
+telegramWebhookBtn.disabled = true;
+try {
+const { res, data } = await adminFetch('/api/admin/telegram/enable-webhook', { method: 'POST' });
+if (!res.ok) { showMsg('#admin-settings-msg', data.message || '啟用 Telegram 按鈕失敗。', 'err'); return; }
+showMsg('#admin-settings-msg', 'Telegram 按鈕已啟用：之後付款證明待確認通知會附「✅ 確認收款發號／❌ 拒絕訂單」按鈕，可直接在 Telegram 一鍵處理。', 'ok');
+} catch { showMsg('#admin-settings-msg', '連不上商店伺服器。', 'err'); }
+finally { telegramWebhookBtn.disabled = false; }
 });
 $$('input[name="pay"]').forEach((el) => el.addEventListener('change', updateSummary));
 $('#checkout-form').addEventListener('submit', submitCheckout);
