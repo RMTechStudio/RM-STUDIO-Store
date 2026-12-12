@@ -1,7 +1,8 @@
-// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-3)
+// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-4)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
-//   POST /api/orders                     create order + reserve one inventory item
+//   POST /api/orders                     (Firebase ID token) create order + reserve item
+//   GET  /api/my/orders                  (Firebase ID token) signed-in user's orders
 //   POST /api/orders/:id/proof-image     buyer uploads 匯款明細截圖 / Apple 序號照片 (private R2, order token)
 //   POST /api/orders/:id/payment-proof   buyer submits 匯款姓名/末五碼/金額/時間 or Apple 手打序號 (encrypted);
 //                                        rejected unless the proof image was uploaded first
@@ -306,6 +307,145 @@ export async function expireReservations(env, now) {
   };
 }
 
+
+// ------------------------------------------------------- Firebase Auth
+// Buyers sign in with Firebase Auth (Google / Email+password) on the
+// frontend and send the Firebase ID token as `Authorization: Bearer <token>`.
+// The Worker verifies the RS256 signature against Google's JWKS for
+// securetoken, and checks aud (= env.FIREBASE_PROJECT_ID), iss and exp.
+// No Firebase service-account secret is needed for verification.
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let jwksCache = { keys: null, expiresAt: 0 };
+
+function base64UrlToBytes(text) {
+  const b64 = String(text).replace(/-/g, '+').replace(/_/g, '/')
+    .padEnd(Math.ceil(String(text).length / 4) * 4, '=');
+  return base64ToBytes(b64);
+}
+function decodeJwtPart(text) {
+  return JSON.parse(dec.decode(base64UrlToBytes(text)));
+}
+
+async function fetchFirebaseJwks(fetchFn, now) {
+  if (jwksCache.keys && jwksCache.expiresAt > now) return jwksCache.keys;
+  const res = await fetchFn(FIREBASE_JWKS_URL);
+  if (!res || !res.ok) throw new Error('jwks_fetch_failed');
+  const data = await res.json();
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  // Respect Cache-Control max-age when present; default 1 hour.
+  let ttlMs = 60 * 60 * 1000;
+  const cc = res.headers?.get?.('cache-control') || '';
+  const m = /max-age=(\d+)/.exec(cc);
+  if (m) ttlMs = Math.max(60, Number(m[1])) * 1000;
+  jwksCache = { keys, expiresAt: now + ttlMs };
+  return keys;
+}
+
+// Returns { uid, email, emailVerified, name } or throws on any failure.
+export async function verifyFirebaseIdToken(token, env, now = Date.now(), fetchFn = fetch) {
+  const projectId = String(env.FIREBASE_PROJECT_ID || '').trim();
+  if (!projectId) throw new Error('firebase_not_configured');
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('malformed_token');
+  const header = decodeJwtPart(parts[0]);
+  const claims = decodeJwtPart(parts[1]);
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('bad_alg_or_kid');
+  if (claims.aud !== projectId) throw new Error('bad_aud');
+  if (claims.iss !== `https://securetoken.google.com/${projectId}`) throw new Error('bad_iss');
+  const nowSec = Math.floor(now / 1000);
+  if (!claims.exp || claims.exp <= nowSec) throw new Error('token_expired');
+  if (claims.iat && claims.iat > nowSec + 300) throw new Error('token_not_yet_valid');
+  if (!claims.sub) throw new Error('missing_sub');
+  if (!validEmail(String(claims.email || ''))) throw new Error('missing_email');
+
+  let keys = await fetchFirebaseJwks(fetchFn, now);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) {
+    // Key rotation: force one refresh before giving up.
+    jwksCache = { keys: null, expiresAt: 0 };
+    keys = await fetchFirebaseJwks(fetchFn, now);
+    jwk = keys.find((k) => k.kid === header.kid);
+  }
+  if (!jwk) throw new Error('unknown_kid');
+  const key = await crypto.subtle.importKey(
+    'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  const ok = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5', key,
+    base64UrlToBytes(parts[2]), enc.encode(`${parts[0]}.${parts[1]}`));
+  if (!ok) throw new Error('bad_signature');
+  return {
+    uid: String(claims.sub),
+    email: String(claims.email).trim().toLowerCase(),
+    emailVerified: claims.email_verified === true,
+    name: String(claims.name || ''),
+  };
+}
+
+// { user } on success, { error: Response(401) } otherwise.
+async function requireUser(env, request, now) {
+  const header = request.headers.get('authorization') || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    return { error: json({ error: 'login_required', message: '請先登入後再下單。' }, 401) };
+  }
+  try {
+    return { user: await verifyFirebaseIdToken(token, env, now) };
+  } catch {
+    return { error: json({ error: 'invalid_token', message: '登入已失效，請重新登入。' }, 401) };
+  }
+}
+
+async function handleMyOrders(env, request, now) {
+  const { user, error } = await requireUser(env, request, now);
+  if (error) return error;
+  // Claim pre-login (legacy) orders only when the email is verified, so an
+  // unverified registration cannot take over someone else's order history.
+  if (user.emailVerified) {
+    await env.DB.prepare(
+      `UPDATE orders SET user_uid = ?
+        WHERE user_uid IS NULL AND lower(email) = lower(?)`
+    ).bind(user.uid, user.email).run();
+  }
+  const { results } = await env.DB.prepare(
+    `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
+            o.status, o.created_at, o.expires_at,
+            p.name AS product_name, p.variant_label AS variant_label,
+            p.fulfillment AS fulfillment
+       FROM orders o LEFT JOIN products p ON p.id = o.product_id
+      WHERE o.user_uid = ?
+      ORDER BY o.created_at DESC LIMIT 100`
+  ).bind(user.uid).all();
+  const orders = [];
+  for (const o of results) {
+    const out = {
+      id: o.id,
+      productId: o.product_id,
+      productName: o.product_name || o.product_id,
+      variantLabel: o.variant_label || '',
+      fulfillment: isMadeToOrder(o) ? 'made_to_order' : 'stock',
+      email: o.email,
+      paymentMethod: o.payment_method,
+      totalTwd: o.total_twd,
+      status: o.status,
+      createdAt: o.created_at,
+      expiresAt: o.expires_at,
+    };
+    if (o.status === 'delivered') {
+      const delivery = await env.DB.prepare(
+        'SELECT token_enc, token_iv, viewed_at FROM deliveries WHERE order_id = ?'
+      ).bind(o.id).first();
+      if (delivery && !delivery.viewed_at) {
+        out.deliveryToken = await decryptText(env, delivery.token_enc, delivery.token_iv);
+      } else if (delivery) {
+        out.deliveryViewed = true;
+      }
+    }
+    orders.push(out);
+  }
+  return json({ user: { uid: user.uid, email: user.email }, orders });
+}
+
 // ------------------------------------------------------------------ orders
 
 function validEmail(email) {
@@ -333,9 +473,10 @@ async function reserveOneItem(env, productId, orderId, reservedUntil, now) {
   return null;
 }
 
-async function createOrder(env, body, now) {
+async function createOrder(env, body, now, user) {
   const productId = String(body.productId || '');
-  const email = String(body.email || '').trim();
+  // Email always comes from the verified Firebase ID token, never the body.
+  const email = user.email;
   const contact = String(body.contact || '').trim().slice(0, 200);
   const paymentMethod = String(body.paymentMethod || '');
   if (!productId) return json({ error: 'missing_product' }, 400);
@@ -377,6 +518,7 @@ async function createOrder(env, body, now) {
     fee_twd: feeTwd,
     total_twd: product.price_twd + feeTwd,
     status: 'pending',
+    user_uid: user.uid,
     merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
     created_at: now,
     expires_at: expiresAt,
@@ -388,12 +530,13 @@ async function createOrder(env, body, now) {
     await env.DB.prepare(
       `INSERT INTO orders
          (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
-          total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
+          user_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
       order.amount_twd, order.fee_twd, order.total_twd, order.status,
       order.merchant_order_no, order.created_at, order.expires_at,
-      order.order_token_hash).run();
+      order.order_token_hash, order.user_uid).run();
   } catch (err) {
     // Roll the reservation back so the item is sellable again.
     if (itemId) await env.DB.prepare(
@@ -1292,8 +1435,15 @@ export async function handleRequest(request, env, now = Date.now()) {
     }
 
     if (path === '/api/orders' && request.method === 'POST') {
+      // Forced login: ordering requires a valid Firebase ID token.
+      const { user, error } = await requireUser(env, request, now);
+      if (error) return withCors(error);
       const body = await request.json().catch(() => ({}));
-      return withCors(await createOrder(env, body, now));
+      return withCors(await createOrder(env, body, now, user));
+    }
+
+    if (path === '/api/my/orders' && request.method === 'GET') {
+      return withCors(await handleMyOrders(env, request, now));
     }
 
     const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
