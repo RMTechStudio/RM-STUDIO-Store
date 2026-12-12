@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.12-11)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.13-3)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -31,6 +31,10 @@
 //   GET/POST/PATCH/DELETE /api/admin/products[/:id]  (admin) 商品管理
 //   GET/POST/PATCH/DELETE /api/admin/coupons[/:id]   (admin) 優惠碼管理
 //   GET/PUT /api/admin/settings          (admin) 公告/會員分級/低量門檻
+//   POST /api/stock-alerts               (Firebase ID token) 缺貨登記到貨通知
+//   GET/POST/DELETE /api/admin/blacklist[/:id] (admin) 黑名單管理
+//   POST /api/admin/telegram/enable-webhook (admin) setWebhook 啟用按鈕確認
+//   POST /api/telegram/webhook           Telegram callback（secret header + chat id 驗證）
 // Notifications (all optional, disabled when env unset): Telegram
 // (TELEGRAM_BOT_TOKEN+TELEGRAM_CHAT_ID) and/or Resend email
 // (RESEND_API_KEY+NOTIFY_EMAIL, optional RESEND_FROM) for new orders,
@@ -602,6 +606,42 @@ function migrationRequired(what) {
     message: `${what}需先執行 migration-v11-features.sql。` }, 503);
 }
 
+// ------------------------------------------- v13 features (migration probe)
+// migration-v13-features.sql adds stock_alerts / blacklist tables and
+// products sale columns. Probe (cached 60s) so ordering keeps working
+// before the migration; the new features then return migration_required.
+const v13Cache = new WeakMap();
+async function hasV13(env, now = Date.now()) {
+  const cached = v13Cache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare('SELECT id FROM stock_alerts LIMIT 1 /*v13-probe*/').first();
+    await env.DB.prepare('SELECT id FROM blacklist LIMIT 1 /*v13-probe-blacklist*/').first();
+    await env.DB.prepare('SELECT sale_price_twd FROM products LIMIT 1 /*v13-probe-sale*/').first();
+    value = true;
+  } catch { value = false; }
+  v13Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
+}
+function migrationRequiredV13(what) {
+  return json({ error: 'migration_required',
+    message: `${what}需先執行 migration-v13-features.sql。` }, 503);
+}
+
+// 限時特價：sale window [sale_start_at, sale_end_at) in epoch ms; either
+// bound may be null (open-ended). Effective price is the single source of
+// truth for quote / order / cart / catalog.
+function saleActive(product, now) {
+  if (!product || product.sale_price_twd == null) return false;
+  if (product.sale_start_at != null && now < product.sale_start_at) return false;
+  if (product.sale_end_at != null && now >= product.sale_end_at) return false;
+  return product.sale_price_twd > 0 && product.sale_price_twd < product.price_twd;
+}
+function effectivePrice(product, now) {
+  return saleActive(product, now) ? product.sale_price_twd : product.price_twd;
+}
+
 const DEFAULT_MEMBER_TIERS = [
   { thresholdTwd: 0, rate: 1, name: '一般會員' },
   { thresholdTwd: 1000, rate: 0.95, name: '銀卡會員' },
@@ -663,19 +703,37 @@ export async function sendEmail(env, to, subject, text) {
   } catch { return false; }
 }
 
-export async function notifyAdmin(env, subject, lines) {
+// Telegram Bot API call; returns parsed JSON or null, never throws.
+async function telegramApi(env, method, payload) {
+  if (!env.TELEGRAM_BOT_TOKEN) return null;
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+// Webhook secret derived from the bot token (no extra env to configure);
+// registered via setWebhook secret_token, echoed back by Telegram in the
+// X-Telegram-Bot-Api-Secret-Token header.
+export async function telegramWebhookSecret(env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return '';
+  return sha256Hex(`rm-studio-telegram-webhook:${env.TELEGRAM_BOT_TOKEN}`);
+}
+
+export async function notifyAdmin(env, subject, lines, opts = {}) {
   const text = [subject, ...lines].filter(Boolean).join('\n');
   const result = { telegram: false, email: false };
   if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
-    try {
-      const res = await fetch(
-        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text }),
-        });
-      result.telegram = Boolean(res && res.ok);
-    } catch { /* disabled/broken channel must not break orders */ }
+    const payload = { chat_id: env.TELEGRAM_CHAT_ID, text };
+    // Inline buttons are Telegram-only; the email copy is unaffected.
+    if (opts.replyMarkup) payload.reply_markup = opts.replyMarkup;
+    const data = await telegramApi(env, 'sendMessage', payload);
+    result.telegram = Boolean(data && data.ok);
   }
   if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
     result.email = await sendEmail(env, env.NOTIFY_EMAIL, subject, text);
@@ -750,13 +808,14 @@ async function priceCart(env, user, itemsInput, couponCode, now) {
   const lines = [];
   for (const item of itemsInput) {
     const product = await env.DB.prepare(
-      'SELECT id, name, variant_label, price_twd, active, fulfillment FROM products WHERE id = ?'
+      'SELECT * FROM products WHERE id = ?'
     ).bind(item.productId).first();
     if (!product || product.active !== 1 || product.price_twd <= 0) {
       return { error: json({ error: 'product_not_available',
         message: '有商品已下架或不存在，請重新整理購物車。' }, 404) };
     }
-    lines.push({ product, qty: item.qty, lineTotal: product.price_twd * item.qty });
+    const unitPrice = effectivePrice(product, now);
+    lines.push({ product, qty: item.qty, unitPrice, lineTotal: unitPrice * item.qty });
   }
   const subtotal = lines.reduce((n, l) => n + l.lineTotal, 0);
   const v11 = await hasV11(env, now);
@@ -819,7 +878,7 @@ function quoteView(priced) {
     items: priced.lines.map((l) => ({
       productId: l.product.id, productName: l.product.name,
       variantLabel: l.product.variant_label, qty: l.qty,
-      unitPriceTwd: l.product.price_twd, lineTotalTwd: l.lineTotal,
+      unitPriceTwd: l.unitPrice, lineTotalTwd: l.lineTotal,
       fulfillment: isMadeToOrder(l.product) ? 'made_to_order' : 'stock',
     })),
   };
@@ -916,6 +975,102 @@ async function reserveOneItem(env, productId, orderId, reservedUntil, now) {
   return null;
 }
 
+// 黑名單：email（不分大小寫）或 uid 命中即擋下單。Migration 未跑時放行。
+async function isBlacklisted(env, user, now) {
+  if (!(await hasV13(env, now))) return false;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM blacklist
+        WHERE lower(email) = lower(?) OR (user_uid IS NOT NULL AND user_uid = ?)
+        LIMIT 1 /*blacklist-check*/`
+    ).bind(user.email, user.uid).first();
+    return Boolean(row);
+  } catch { return false; }
+}
+
+// 缺貨登記到貨通知：商品可用庫存 > 0 時寄 Email 給未通知的登記人，
+// 寄成功才標記 notified_at（失敗保留，之後補貨/排程再重試）。
+// 注意：Resend 未綁自有網域時寄給客人會失敗，屬已知限制，程式照常。
+async function notifyStockAlerts(env, productIds, now) {
+  if (!(await hasV13(env, now))) return { notified: 0 };
+  let notified = 0;
+  try {
+    for (const productId of [...new Set(productIds)]) {
+      const product = await env.DB.prepare(
+        'SELECT * FROM products WHERE id = ?').bind(productId).first();
+      if (!product || isMadeToOrder(product)) continue;
+      const notDisabled = await notDisabledSql(env, now);
+      const stock = await env.DB.prepare(
+        `SELECT COUNT(*) AS c FROM inventory_items
+          WHERE product_id = ?
+            AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
+      ).bind(productId, now).first();
+      if ((stock?.c ?? 0) <= 0) continue;
+      const { results: alerts } = await env.DB.prepare(
+        `SELECT id, email FROM stock_alerts
+          WHERE product_id = ? AND notified_at IS NULL /*stock-alerts-pending*/`
+      ).bind(productId).all();
+      const store = (env.STORE_URL || '').replace(/\/?$/, '/');
+      for (const alert of alerts) {
+        const sent = await sendEmail(env, alert.email,
+          `RM STUDIO 到貨通知：${product.name}・${product.variant_label}`,
+          [
+            '你好，你登記的商品已經補貨了。',
+            `商品：${product.name}・${product.variant_label}`,
+            `售價：NT$${effectivePrice(product, now)}`,
+            store ? `商店：${store}` : '',
+            '庫存有限，售完為止。',
+          ].filter(Boolean).join('\n'));
+        if (sent) {
+          await env.DB.prepare(
+            'UPDATE stock_alerts SET notified_at = ? WHERE id = ? /*stock-alert-notified*/'
+          ).bind(now, alert.id).run();
+          notified++;
+        }
+      }
+    }
+  } catch { /* never break inventory import / scheduling */ }
+  return { notified };
+}
+
+async function handleStockAlert(env, request, now) {
+  const { user, error } = await requireUser(env, request, now);
+  if (error) return error;
+  if (!(await hasV13(env, now))) return migrationRequiredV13('到貨通知登記');
+  const body = await request.json().catch(() => ({}));
+  const productId = String(body.productId || '').trim();
+  const product = productId
+    ? await env.DB.prepare('SELECT * FROM products WHERE id = ?').bind(productId).first()
+    : null;
+  if (!product || product.active !== 1) {
+    return json({ error: 'product_not_found', message: '商品不存在或已下架。' }, 404);
+  }
+  if (isMadeToOrder(product)) {
+    return json({ error: 'made_to_order_product',
+      message: '此商品由客服處理交付，不需登記到貨通知。' }, 400);
+  }
+  // Email always from the verified token; same product+email dedupes via
+  // UNIQUE(product_id, email) and re-registering resets notified_at.
+  const existing = await env.DB.prepare(
+    'SELECT id, notified_at FROM stock_alerts WHERE product_id = ? AND email = ? /*stock-alert-one*/'
+  ).bind(productId, user.email).first();
+  if (existing && !existing.notified_at) {
+    return json({ ok: true, duplicate: true, productId, email: user.email });
+  }
+  if (existing) {
+    await env.DB.prepare(
+      `UPDATE stock_alerts SET notified_at = NULL, user_uid = ?, created_at = ?
+        WHERE id = ? /*stock-alert-reset*/`
+    ).bind(user.uid, now, existing.id).run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO stock_alerts (id, product_id, email, user_uid, created_at, notified_at)
+       VALUES (?, ?, ?, ?, ?, NULL) /*stock-alert-insert*/`
+    ).bind(crypto.randomUUID(), productId, user.email, user.uid, now).run();
+  }
+  return json({ ok: true, duplicate: false, productId, email: user.email }, 201);
+}
+
 async function createOrder(env, body, now, user) {
   const email = user.email; // always from the verified Firebase ID token
   const contact = String(body.contact || '').trim().slice(0, 200);
@@ -924,6 +1079,10 @@ async function createOrder(env, body, now, user) {
   if (!itemsInput) return json({ error: 'missing_product', message: '購物車是空的或數量不正確。' }, 400);
   if (!validEmail(email)) return json({ error: 'invalid_email' }, 400);
   if (!PAYMENT_METHODS.has(paymentMethod)) return json({ error: 'invalid_payment_method' }, 400);
+  if (await isBlacklisted(env, user, now)) {
+    return json({ error: 'blacklisted',
+      message: '此帳號已被限制下單，如有疑問請聯絡客服。' }, 403);
+  }
 
   await expireReservations(env, now);
   const v11 = await hasV11(env, now);
@@ -1032,7 +1191,7 @@ async function createOrder(env, body, now, user) {
         const madeToOrder = isMadeToOrder(line.product);
         const item = {
           id: crypto.randomUUID(), order_id: orderId, product_id: line.product.id,
-          qty: 1, unit_price_twd: line.product.price_twd,
+          qty: 1, unit_price_twd: line.unitPrice,
           fulfillment: madeToOrder ? 'made_to_order' : 'stock',
           status: madeToOrder ? 'pending' : 'reserved',
           inventory_item_id: madeToOrder
@@ -1117,7 +1276,7 @@ async function createOrder(env, body, now, user) {
       items: priced.lines.map((l) => ({
         productId: l.product.id, productName: l.product.name,
         variantLabel: l.product.variant_label, qty: l.qty,
-        unitPriceTwd: l.product.price_twd,
+        unitPriceTwd: l.unitPrice,
         fulfillment: isMadeToOrder(l.product) ? 'made_to_order' : 'stock',
         status: isMadeToOrder(l.product) ? 'pending' : 'reserved',
       })),
@@ -1679,7 +1838,12 @@ async function handlePaymentProof(env, orderId, body, now) {
       WHERE reserved_order_id = ? AND status = 'reserved'`
   ).bind(holdUntil, order.id).run();
   await notifyAdmin(env, '💳 RM STUDIO 付款證明待確認',
-    orderNotifyLines(env, { ...order, status: 'awaiting_confirmation' }));
+    orderNotifyLines(env, { ...order, status: 'awaiting_confirmation' }), {
+      replyMarkup: { inline_keyboard: [[
+        { text: '✅ 確認收款發號', callback_data: `confirm:${order.id}` },
+        { text: '❌ 拒絕訂單', callback_data: `reject:${order.id}` },
+      ]] },
+    });
   return json({ ok: true, status: 'awaiting_confirmation' });
 }
 
@@ -1889,6 +2053,22 @@ async function handleAdminStats(env, now) {
   stats.lowStock = stats.stock
     .filter((entry) => entry.available <= stats.lowStockThreshold)
     .map((entry) => ({ ...entry, threshold: stats.lowStockThreshold }));
+  // 缺貨登記人數（未通知）；migration 未跑時為 0。
+  stats.stockAlerts = 0;
+  if (await hasV13(env, now)) {
+    try {
+      const { results: alertRows } = await env.DB.prepare(
+        `SELECT product_id, COUNT(*) AS c FROM stock_alerts
+          WHERE notified_at IS NULL GROUP BY product_id /*stock-alert-counts*/`
+      ).all();
+      const byProduct = Object.fromEntries(alertRows.map((r) => [r.product_id, r.c]));
+      for (const entry of stats.stock) {
+        entry.stockAlerts = byProduct[entry.productId] || 0;
+        stats.stockAlerts += entry.stockAlerts;
+      }
+    } catch { /* counts are best-effort */ }
+  }
+  for (const entry of stats.stock) entry.stockAlerts = entry.stockAlerts || 0;
   stats.generatedAt = now;
   return json({ stats });
 }
@@ -2156,11 +2336,24 @@ async function handleAdmin(env, request, path, now) {
   // ------------------------------------------------ 商品管理
   if (path === '/api/admin/products' && request.method === 'GET') {
     const v11 = await hasV11(env, now);
+    const v13 = await hasV13(env, now);
     const { results } = await env.DB.prepare(
       `SELECT id, name, variant_label, price_twd, active, sort, fulfillment
          ${v11 ? ', description' : ", '' AS description"}
+         ${v13 ? ', sale_price_twd, sale_start_at, sale_end_at'
+           : ', NULL AS sale_price_twd, NULL AS sale_start_at, NULL AS sale_end_at'}
          FROM products ORDER BY sort ASC, id ASC /*admin-products*/`
     ).all();
+    let alertCounts = {};
+    if (v13) {
+      try {
+        const { results: alertRows } = await env.DB.prepare(
+          `SELECT product_id, COUNT(*) AS c FROM stock_alerts
+            WHERE notified_at IS NULL GROUP BY product_id /*stock-alert-counts*/`
+        ).all();
+        alertCounts = Object.fromEntries(alertRows.map((r) => [r.product_id, r.c]));
+      } catch { alertCounts = {}; }
+    }
     const products = [];
     for (const prod of results) {
       const notDisabled = await notDisabledSql(env, now);
@@ -2170,6 +2363,11 @@ async function handleAdmin(env, request, path, now) {
             AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
       ).bind(prod.id, now).first();
       products.push({ ...prod, description: prod.description || '',
+        salePriceTwd: prod.sale_price_twd ?? null,
+        saleStartAt: prod.sale_start_at ?? null,
+        saleEndAt: prod.sale_end_at ?? null,
+        effectivePriceTwd: effectivePrice(prod, now),
+        stockAlerts: alertCounts[prod.id] || 0,
         stockAvailable: isMadeToOrder(prod) ? null : (stock?.c ?? 0) });
     }
     return json({ products });
@@ -2193,7 +2391,39 @@ async function handleAdmin(env, request, path, now) {
     if (active && priceTwd <= 0) return { error: '上架商品價格須大於 0。' };
     if (!['stock', 'made_to_order'].includes(fulfillment)) return { error: '交付類型不正確。' };
     if (!Number.isFinite(sort)) return { error: '排序須為數字。' };
-    return { name, variantLabel, priceTwd, description, fulfillment, active, sort };
+    // 限時特價：salePriceTwd 留空/null = 清除特價；起訖 epoch ms 或 ISO。
+    const parseSaleTime = (v) => (v === null || v === undefined || v === ''
+      ? null
+      : (Number.isFinite(Number(v)) && !String(v).includes('T')
+        ? Number(v) : Date.parse(v)));
+    const saleTouched = body.salePriceTwd !== undefined
+      || body.saleStartAt !== undefined || body.saleEndAt !== undefined;
+    let salePriceTwd = existing.sale_price_twd ?? null;
+    let saleStartAt = existing.sale_start_at ?? null;
+    let saleEndAt = existing.sale_end_at ?? null;
+    if (saleTouched) {
+      salePriceTwd = body.salePriceTwd === null || body.salePriceTwd === ''
+        || body.salePriceTwd === undefined
+        ? null : Math.floor(Number(body.salePriceTwd));
+      saleStartAt = parseSaleTime(body.saleStartAt);
+      saleEndAt = parseSaleTime(body.saleEndAt);
+      if (salePriceTwd === null) { saleStartAt = null; saleEndAt = null; }
+    }
+    if (salePriceTwd !== null) {
+      if (!Number.isFinite(salePriceTwd) || salePriceTwd <= 0) {
+        return { error: '特價須大於 0。' };
+      }
+      if (salePriceTwd >= priceTwd) return { error: '特價須低於原價。' };
+      if ((saleStartAt !== null && !Number.isFinite(saleStartAt))
+          || (saleEndAt !== null && !Number.isFinite(saleEndAt))) {
+        return { error: '特價起訖時間不正確。' };
+      }
+      if (saleStartAt !== null && saleEndAt !== null && saleEndAt <= saleStartAt) {
+        return { error: '特價結束時間須晚於開始時間。' };
+      }
+    }
+    return { name, variantLabel, priceTwd, description, fulfillment, active, sort,
+      salePriceTwd, saleStartAt, saleEndAt, saleTouched };
   };
   if (path === '/api/admin/products' && request.method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -2208,7 +2438,18 @@ async function handleAdmin(env, request, path, now) {
       'SELECT id FROM products WHERE id = ?').bind(id).first();
     if (existing) return json({ error: 'product_exists', message: '商品 ID 已存在。' }, 409);
     const v11 = await hasV11(env, now);
-    if (v11) {
+    const v13 = await hasV13(env, now);
+    if (v.saleTouched && v.salePriceTwd !== null && !v13) {
+      return migrationRequiredV13('限時特價');
+    }
+    if (v11 && v13) {
+      await env.DB.prepare(
+        `INSERT INTO products (id, name, variant_label, price_twd, active, sort, fulfillment, description,
+           sale_price_twd, sale_start_at, sale_end_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) /*product-insert-v13*/`
+      ).bind(id, v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment,
+        v.description, v.salePriceTwd, v.saleStartAt, v.saleEndAt).run();
+    } else if (v11) {
       await env.DB.prepare(
         `INSERT INTO products (id, name, variant_label, price_twd, active, sort, fulfillment, description)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?) /*product-insert*/`
@@ -2261,7 +2502,17 @@ async function handleAdmin(env, request, path, now) {
       }
     }
     const v11 = await hasV11(env, now);
-    if (v11) {
+    const v13 = await hasV13(env, now);
+    if (v.saleTouched && !v13) return migrationRequiredV13('限時特價');
+    if (v11 && v13) {
+      await env.DB.prepare(
+        `UPDATE products SET name = ?, variant_label = ?, price_twd = ?, active = ?,
+           sort = ?, fulfillment = ?, description = ?,
+           sale_price_twd = ?, sale_start_at = ?, sale_end_at = ?
+          WHERE id = ? /*product-update-v13*/`
+      ).bind(v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment,
+        v.description, v.salePriceTwd, v.saleStartAt, v.saleEndAt, id).run();
+    } else if (v11) {
       await env.DB.prepare(
         `UPDATE products SET name = ?, variant_label = ?, price_twd = ?, active = ?,
            sort = ?, fulfillment = ?, description = ? WHERE id = ? /*product-update*/`
@@ -2446,6 +2697,86 @@ async function handleAdmin(env, request, path, now) {
       } });
   }
 
+  // ------------------------------------------------ 黑名單
+  if (path === '/api/admin/blacklist' || path.startsWith('/api/admin/blacklist/')) {
+    if (!(await hasV13(env, now))) return migrationRequiredV13('黑名單');
+    const blacklistView = (row) => ({ id: row.id, email: row.email,
+      userUid: row.user_uid || null, reason: row.reason || '',
+      createdAt: row.created_at });
+    if (path === '/api/admin/blacklist' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(
+        'SELECT * FROM blacklist ORDER BY created_at DESC /*blacklist*/').all();
+      return json({ blacklist: results.map(blacklistView) });
+    }
+    if (path === '/api/admin/blacklist' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const email = String(body.email || '').trim().toLowerCase();
+      const reason = String(body.reason || '').trim().slice(0, 300);
+      const userUid = body.userUid ? String(body.userUid).trim().slice(0, 200) : null;
+      if (!validEmail(email)) {
+        return json({ error: 'invalid_email', message: '請填寫正確的 Email。' }, 400);
+      }
+      const existing = await env.DB.prepare(
+        'SELECT * FROM blacklist WHERE lower(email) = lower(?) /*blacklist-one*/'
+      ).bind(email).first();
+      if (existing) {
+        await env.DB.prepare(
+          'UPDATE blacklist SET reason = ?, user_uid = COALESCE(?, user_uid) WHERE id = ? /*blacklist-update*/'
+        ).bind(reason || existing.reason || '', userUid, existing.id).run();
+        const row = await env.DB.prepare(
+          'SELECT * FROM blacklist WHERE id = ? /*blacklist-by-id*/').bind(existing.id).first();
+        return json({ ok: true, duplicate: true, entry: blacklistView(row) });
+      }
+      const id = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO blacklist (id, email, user_uid, reason, created_at)
+         VALUES (?, ?, ?, ?, ?) /*blacklist-insert*/`
+      ).bind(id, email, userUid, reason, now).run();
+      const row = await env.DB.prepare(
+        'SELECT * FROM blacklist WHERE id = ? /*blacklist-by-id*/').bind(id).first();
+      return json({ ok: true, entry: blacklistView(row) }, 201);
+    }
+    const blacklistMatch = path.match(/^\/api\/admin\/blacklist\/([^/]+)$/);
+    if (blacklistMatch && request.method === 'DELETE') {
+      const res = await env.DB.prepare(
+        'DELETE FROM blacklist WHERE id = ? /*blacklist-delete*/'
+      ).bind(decodeURIComponent(blacklistMatch[1])).run();
+      if ((res.meta?.changes ?? 0) !== 1) {
+        return json({ error: 'blacklist_not_found' }, 404);
+      }
+      return json({ ok: true, deleted: decodeURIComponent(blacklistMatch[1]) });
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+
+  // ------------------------------------------------ Telegram 按鈕啟用
+  if (path === '/api/admin/telegram/enable-webhook' && request.method === 'POST') {
+    if (!env.TELEGRAM_BOT_TOKEN) {
+      return json({ error: 'telegram_not_configured',
+        message: '尚未設定 TELEGRAM_BOT_TOKEN，請先在 Cloudflare 填入 bot token。' }, 400);
+    }
+    if (!env.TELEGRAM_CHAT_ID) {
+      return json({ error: 'telegram_not_configured',
+        message: '尚未設定 TELEGRAM_CHAT_ID，請先在 Cloudflare 填入 chat id。' }, 400);
+    }
+    const base = String(env.PUBLIC_API_BASE || '').replace(/\/$/, '');
+    if (!base) {
+      return json({ error: 'public_api_base_not_configured',
+        message: '尚未設定 PUBLIC_API_BASE，無法註冊 webhook。' }, 400);
+    }
+    const url = `${base}/api/telegram/webhook`;
+    const data = await telegramApi(env, 'setWebhook', {
+      url,
+      secret_token: await telegramWebhookSecret(env),
+      allowed_updates: ['callback_query'],
+    });
+    if (!data || !data.ok) {
+      return json({ error: 'telegram_set_webhook_failed',
+        message: `Telegram setWebhook 失敗：${data?.description || '連不上 Telegram'}。` }, 502);
+    }
+    return json({ ok: true, url });
+  }
+
   if (path === '/api/admin/stats' && request.method === 'GET') {
     return handleAdminStats(env, now);
   }
@@ -2544,6 +2875,7 @@ async function handleAdmin(env, request, path, now) {
       }
       added += chunk.length;
     }
+    if (added > 0) await notifyStockAlerts(env, [productId], now);
     return json({
       ok: true, productId, added,
       duplicatesInBatch: parsed.duplicatesInBatch,
@@ -2558,6 +2890,7 @@ async function handleAdmin(env, request, path, now) {
     const body = await request.json().catch(() => ({}));
     const items = Array.isArray(body.items) ? body.items : [body];
     const ids = [];
+    const addedProductIds = [];
     let duplicates = 0;
     for (const item of items) {
       const productId = String(item.productId || '');
@@ -2584,7 +2917,9 @@ async function handleAdmin(env, request, path, now) {
          VALUES (?, ?, ?, ?, 'available', ?, ?)`
       ).bind(id, productId, cipher.enc, cipher.iv, hash, now).run();
       ids.push(id);
+      if (!addedProductIds.includes(productId)) addedProductIds.push(productId);
     }
+    if (ids.length) await notifyStockAlerts(env, addedProductIds, now);
     return json({ added: ids.length, duplicates, ids }, 201);
   }
 
@@ -2772,47 +3107,135 @@ async function handleAdmin(env, request, path, now) {
 
   const confirmMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/confirm$/);
   if (confirmMatch && request.method === 'POST') {
-    const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
-      .bind(decodeURIComponent(confirmMatch[1])).first();
-    if (!order) return json({ error: 'order_not_found' }, 404);
-    if (order.status === 'rejected' || order.status === 'failed') {
-      return json({ error: 'order_closed' }, 409);
-    }
-    // Idempotent: confirming an already-delivered order is a no-op.
-    const result = await deliverPaidOrder(env, order, now);
-    return json({ ok: true, orderId: order.id, ...result });
+    const r = await confirmOrderCore(env, decodeURIComponent(confirmMatch[1]), now);
+    return json(r.body, r.status);
   }
 
   const rejectMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/reject$/);
   if (rejectMatch && request.method === 'POST') {
-    const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
-      .bind(decodeURIComponent(rejectMatch[1])).first();
-    if (!order) return json({ error: 'order_not_found' }, 404);
-    if (order.status === 'delivered') return json({ error: 'already_delivered' }, 409);
-    if (order.status === 'rejected') return json({ ok: true, duplicate: true });
-    await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?")
-      .bind('rejected', order.id).run();
-    await env.DB.prepare(
-      'UPDATE proof_uploads SET delete_after = ? WHERE order_id = ?'
-    ).bind(now + PROOF_RETENTION_MS, order.id).run();
-    await returnCouponForOrder(env, order.id, now);
-    if (await hasV11(env, now)) {
-      await env.DB.prepare(
-        `UPDATE order_items SET status = 'cancelled'
-          WHERE order_id = ? AND status IN ('pending','reserved','procuring')
-          /*order-items-cancel*/`
-      ).bind(order.id).run();
-    }
-    // Release the reserved item so it can be sold again.
-    const released = await env.DB.prepare(
-      `UPDATE inventory_items
-          SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
-        WHERE reserved_order_id = ? AND status = 'reserved'`
-    ).bind(order.id).run();
-    return json({ ok: true, orderId: order.id, released: released.meta?.changes ?? 0 });
+    const r = await rejectOrderCore(env, decodeURIComponent(rejectMatch[1]), now);
+    return json(r.body, r.status);
   }
 
   return json({ error: 'not_found' }, 404);
+}
+
+// Confirm/reject core shared by the admin routes and the Telegram
+// inline-button webhook. Idempotent exactly like the admin routes were.
+async function confirmOrderCore(env, orderId, now) {
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
+    .bind(orderId).first();
+  if (!order) return { status: 404, body: { error: 'order_not_found' } };
+  if (order.status === 'rejected' || order.status === 'failed') {
+    return { status: 409, body: { error: 'order_closed',
+      orderId: order.id, merchantOrderNo: order.merchant_order_no, orderStatus: order.status } };
+  }
+  const result = await deliverPaidOrder(env, order, now);
+  const fresh = await env.DB.prepare('SELECT status FROM orders WHERE id = ?')
+    .bind(order.id).first();
+  return { status: 200, body: { ok: true, orderId: order.id,
+    merchantOrderNo: order.merchant_order_no,
+    orderStatus: fresh?.status || result.status || order.status, ...result } };
+}
+
+async function rejectOrderCore(env, orderId, now) {
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
+    .bind(orderId).first();
+  if (!order) return { status: 404, body: { error: 'order_not_found' } };
+  if (order.status === 'delivered') {
+    return { status: 409, body: { error: 'already_delivered',
+      orderId: order.id, merchantOrderNo: order.merchant_order_no, orderStatus: order.status } };
+  }
+  if (order.status === 'rejected') {
+    return { status: 200, body: { ok: true, duplicate: true, orderId: order.id,
+      merchantOrderNo: order.merchant_order_no, orderStatus: 'rejected' } };
+  }
+  await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?")
+    .bind('rejected', order.id).run();
+  await env.DB.prepare(
+    'UPDATE proof_uploads SET delete_after = ? WHERE order_id = ?'
+  ).bind(now + PROOF_RETENTION_MS, order.id).run();
+  await returnCouponForOrder(env, order.id, now);
+  if (await hasV11(env, now)) {
+    await env.DB.prepare(
+      `UPDATE order_items SET status = 'cancelled'
+        WHERE order_id = ? AND status IN ('pending','reserved','procuring')
+        /*order-items-cancel*/`
+    ).bind(order.id).run();
+  }
+  // Release the reserved item so it can be sold again.
+  const released = await env.DB.prepare(
+    `UPDATE inventory_items
+        SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
+      WHERE reserved_order_id = ? AND status = 'reserved'`
+  ).bind(order.id).run();
+  return { status: 200, body: { ok: true, orderId: order.id,
+    merchantOrderNo: order.merchant_order_no, orderStatus: 'rejected',
+    released: released.meta?.changes ?? 0 } };
+}
+
+// Telegram inline-button webhook. Authenticated by the secret_token header
+// (derived from the bot token) AND the callback chat id matching
+// env.TELEGRAM_CHAT_ID — both must pass before any order action runs.
+async function handleTelegramWebhook(env, request, now) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+    return json({ error: 'telegram_not_configured' }, 401);
+  }
+  const expected = await telegramWebhookSecret(env);
+  const provided = request.headers.get('x-telegram-bot-api-secret-token') || '';
+  if (!provided || provided !== expected) {
+    return json({ error: 'invalid_secret' }, 401);
+  }
+  const update = await request.json().catch(() => ({}));
+  const cb = update.callback_query;
+  if (!cb) return json({ ok: true, ignored: true });
+  const chatId = cb.message?.chat?.id;
+  if (String(chatId) !== String(env.TELEGRAM_CHAT_ID)) {
+    return json({ ok: true, ignored: true });
+  }
+  const [action, orderId] = String(cb.data || '').split(':');
+  if (!['confirm', 'reject'].includes(action) || !orderId) {
+    await telegramApi(env, 'answerCallbackQuery',
+      { callback_query_id: cb.id, text: '無法辨識的操作' });
+    return json({ ok: true, ignored: true });
+  }
+  const r = action === 'confirm'
+    ? await confirmOrderCore(env, orderId, now)
+    : await rejectOrderCore(env, orderId, now);
+  const orderNo = r.body.merchantOrderNo || orderId;
+  let text;
+  if (r.status !== 200) {
+    text = `⚠️ 操作失敗（${r.body.error || r.status}）\n訂單：${orderNo}`
+      + (r.body.orderStatus ? `\n狀態：${r.body.orderStatus}` : '');
+  } else if (action === 'confirm') {
+    text = r.body.duplicate
+      ? `ℹ️ 此訂單已處理過\n訂單：${orderNo}\n狀態：${r.body.orderStatus}`
+      : `✅ 已確認收款${r.body.procuring ? '，進入客服處理中' : '並發號'}`
+        + `\n訂單：${orderNo}\n狀態：${r.body.orderStatus}`;
+    if (r.body.outOfStock) {
+      text = `⚠️ 已確認收款但缺貨，待人工處理\n訂單：${orderNo}\n狀態：${r.body.orderStatus}`;
+    }
+  } else {
+    text = r.body.duplicate
+      ? `ℹ️ 此訂單已拒絕過\n訂單：${orderNo}\n狀態：rejected`
+      : `❌ 已拒絕訂單\n訂單：${orderNo}\n狀態：rejected`;
+  }
+  await telegramApi(env, 'answerCallbackQuery',
+    { callback_query_id: cb.id, text: text.split('\n')[0].slice(0, 190) });
+  const messageId = cb.message?.message_id;
+  const original = cb.message?.text || '';
+  let edited = null;
+  if (messageId) {
+    edited = await telegramApi(env, 'editMessageText', {
+      chat_id: env.TELEGRAM_CHAT_ID, message_id: messageId,
+      text: original ? `${original}\n\n${text}` : text,
+    });
+  }
+  if (!edited || !edited.ok) {
+    await telegramApi(env, 'sendMessage',
+      { chat_id: env.TELEGRAM_CHAT_ID, text });
+  }
+  return json({ ok: true, action, orderId, status: r.body.orderStatus || null });
 }
 
 // ------------------------------------------------------------------ router
@@ -2832,9 +3255,12 @@ export async function handleRequest(request, env, now = Date.now()) {
 
     if (path === '/api/products' && request.method === 'GET') {
       const v11 = await hasV11(env, now);
+      const v13 = await hasV13(env, now);
       const { results } = await env.DB.prepare(
         `SELECT id, name, variant_label, price_twd, fulfillment
            ${v11 ? ', description' : ", '' AS description"}
+           ${v13 ? ', sale_price_twd, sale_start_at, sale_end_at'
+             : ', NULL AS sale_price_twd, NULL AS sale_start_at, NULL AS sale_end_at'}
            FROM products WHERE active = 1 ORDER BY sort ASC /*products*/`
       ).all();
       const products = [];
@@ -2850,6 +3276,10 @@ export async function handleRequest(request, env, now = Date.now()) {
           ...p,
           description: p.description || '',
           fulfillment: madeToOrder ? 'made_to_order' : 'stock',
+          salePriceTwd: p.sale_price_twd ?? null,
+          saleStartAt: p.sale_start_at ?? null,
+          saleEndAt: p.sale_end_at ?? null,
+          effectivePriceTwd: effectivePrice(p, now),
           stockAvailable: madeToOrder ? null : (stock?.c ?? 0),
         });
       }
@@ -2878,6 +3308,14 @@ export async function handleRequest(request, env, now = Date.now()) {
       if (error) return withCors(error);
       const body = await request.json().catch(() => ({}));
       return withCors(await createOrder(env, body, now, user));
+    }
+
+    if (path === '/api/stock-alerts' && request.method === 'POST') {
+      return withCors(await handleStockAlert(env, request, now));
+    }
+
+    if (path === '/api/telegram/webhook' && request.method === 'POST') {
+      return await handleTelegramWebhook(env, request, now);
     }
 
     if (path === '/api/my/orders' && request.method === 'GET') {
@@ -2945,5 +3383,15 @@ export default {
       ).all();
       await checkLowStock(env, results.map((r) => r.id), now);
     } catch { /* settings table may not exist yet */ }
+    // Retry pending 到貨通知 (e.g. email failed at import time).
+    try {
+      if (await hasV13(env, now)) {
+        const { results } = await env.DB.prepare(
+          `SELECT DISTINCT product_id FROM stock_alerts
+            WHERE notified_at IS NULL /*stock-alert-products*/`
+        ).all();
+        await notifyStockAlerts(env, results.map((r) => r.product_id), now);
+      }
+    } catch { /* stock_alerts may not exist yet */ }
   },
 };
