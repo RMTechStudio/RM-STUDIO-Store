@@ -226,11 +226,22 @@ footer a{color:var(--text)}
 .version{opacity:.7;margin-top:10px}
 @media (max-width:640px){
   .wrap{padding:0 16px}
-  .nav{gap:10px;padding:8px 0}
+  /* 手機導覽兩列：第1列 logo＋頭像＋登出/登入，第2列主要連結，永不溢出 */
+  .nav{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto auto;
+    column-gap:8px;row-gap:2px;padding:8px 0 4px;align-items:center}
+  .nav nav{display:contents}
+  .logo{grid-column:1/5;grid-row:1;justify-self:start}
   .logo img{height:28px}
-  .nav nav{gap:14px;font-size:.92rem}
+  .nav nav a{font-size:.95rem;padding:7px 2px}
+  .nav a[href="#products"]{grid-column:1;grid-row:2;justify-self:start}
+  .nav a[href="#/order-status"]{grid-column:2;grid-row:2;justify-self:center}
+  .nav a[href="#/my-orders"]{grid-column:3;grid-row:2;justify-self:center}
+  #nav-admin{grid-column:4;grid-row:2;justify-self:end}
+  #nav-user{grid-column:5;grid-row:1;justify-self:end}
+  #nav-login,#nav-logout{grid-column:6;grid-row:1;justify-self:end;white-space:nowrap}
   .nav .hide-sm{display:none}
-  .user-chip{max-width:150px}
+  .user-chip{max-width:none;padding:3px}
+  .user-chip .uemail{display:none}
   .hero{padding:48px 0 40px}
   section{padding:40px 0}
   h2{font-size:1.45rem}
@@ -732,7 +743,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.12-5</div>
+    <div class="version">v2026.12.12-6</div>
   </div>
 </footer>
 
@@ -1041,6 +1052,7 @@ const days = Number(id.split('-')[1]);
 const btn = document.createElement('button');
 btn.type = 'button';
 btn.className = 'plan';
+btn.dataset.planId = id;
 btn.setAttribute('aria-pressed', id === 'disney-30'? 'true': 'false');
 btn.innerHTML = '<div class="d">' + p.variant + '</div>'
 + '<div class="p">' + nt(p.price) + '</div>'
@@ -1056,8 +1068,8 @@ $('#disney-per').textContent = p.variant + '方案';
 $('#disney-buy').dataset.buy = id;
 const stockEl = document.querySelector('[data-stock-for^="disney-"]');
 if (stockEl) stockEl.dataset.stockFor = id;
-$$('#disney-plans.plan').forEach((el, i) =>
-el.setAttribute('aria-pressed', DISNEY_PLANS[i] === id? 'true': 'false'));
+$$('#disney-plans .plan').forEach((el) =>
+el.setAttribute('aria-pressed', el.dataset.planId === id? 'true': 'false'));
 if (!demoMode) refreshStock();
 }
 
