@@ -854,10 +854,12 @@ footer a{color:var(--text)}
       <div class="msg ok" id="admin-account" style="display:none"></div>
       <form id="admin-form" novalidate>
         <label for="admin-token">ADMIN_TOKEN（備援，管理員帳號登入時免填）</label>
-        <input type="text" id="admin-token" autocomplete="off" placeholder="貼上管理員 Token">
+        <input type="password" id="admin-token" autocomplete="off" placeholder="貼上管理員 Token">
         <div class="msg" id="admin-msg" role="alert"></div>
         <button class="btn" type="submit">載入後台</button>
       </form>
+      <div class="msg" id="admin-gate">此頁僅供管理員使用。請先以管理員帳號<a href="#/login">登入</a>，或輸入 ADMIN_TOKEN 後按「載入後台」。</div>
+      <div id="admin-content" style="display:none">
       <div class="admin-tabs" role="tablist">
         <button type="button" data-admin-tab="overview" class="on">總覽</button>
         <button type="button" data-admin-tab="orders">訂單</button>
@@ -1000,6 +1002,7 @@ footer a{color:var(--text)}
           <p class="sub">測試通知會傳到已設定的 Telegram／Email，確認新訂單通知能收到。</p>
         </form>
       </div>
+      </div>
     </div>
   </div></section>
   <div class="modal-overlay" id="inv-edit-overlay">
@@ -1063,7 +1066,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-1</div>
+    <div class="version">v2026.12.13-2</div>
   </div>
 </footer>
 
@@ -1406,6 +1409,14 @@ const map = {
 };
 return map[code] || ('登入失敗，請稍後再試。' + (code ? '（' + code + '）' : ''));
 }
+let adminTokenVerified = false;
+function updateAdminGate() {
+const unlocked = isAdminUser || adminTokenVerified || demoMode;
+const content = $('#admin-content'), gate = $('#admin-gate'), form = $('#admin-form');
+if (content) content.style.display = unlocked ? '' : 'none';
+if (gate) gate.style.display = unlocked ? 'none' : 'block';
+if (form) form.style.display = isAdminUser ? 'none' : '';
+}
 function updateAuthUI() {
 const loginLink = $('#nav-login'), userEl = $('#nav-user'), logoutLink = $('#nav-logout');
 if (currentUser) {
@@ -1419,6 +1430,7 @@ loginLink.style.display = ''; userEl.style.display = 'none'; logoutLink.style.di
 isAdminUser = false;
 }
 $('#nav-admin').style.display = isAdminUser ? '' : 'none';
+updateAdminGate();
 const adminAccount = $('#admin-account');
 if (adminAccount) {
 adminAccount.style.display = isAdminUser ? '' : 'none';
@@ -1541,7 +1553,7 @@ showMsg('#auth-msg', '重設密碼信已寄出，請至信箱操作。', 'ok');
 }
 async function signOutUser() {
 if (authReady()) { try { await firebase.auth().signOut(); } catch { /* ignore */ } }
-currentUser = null; isAdminUser = false; updateAuthUI();
+currentUser = null; isAdminUser = false; adminTokenVerified = false; sessionStorage.removeItem('rm-admin-token'); updateAuthUI();
 location.hash = '#/'; route();
 }
 
@@ -2479,7 +2491,23 @@ return { ...(extra || {}), authorization: 'Bearer ' + token };
 async function submitAdmin(ev) {
 ev.preventDefault();
 const token = $('#admin-token').value.trim();
-if (token) sessionStorage.setItem('rm-admin-token', token);
+if (demoMode) { adminTokenVerified = true; updateAdminGate(); await loadAdminAll(); return; }
+if (!isAdminUser) {
+if (!token) { showMsg('#admin-msg', '請先登入管理員帳號，或輸入 ADMIN_TOKEN。', 'err'); return; }
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/me', {
+headers: { authorization: 'Bearer ' + token } });
+const data = await res.json().catch(() => ({}));
+if (!res.ok || !data.admin) {
+adminTokenVerified = false; updateAdminGate();
+showMsg('#admin-msg', 'Token 不正確，無法載入後台。', 'err'); return;
+}
+} catch { showMsg('#admin-msg', '連不上商店伺服器。', 'err'); return; }
+sessionStorage.setItem('rm-admin-token', token);
+adminTokenVerified = true;
+}
+$('#admin-msg').className = 'msg';
+updateAdminGate();
 await loadAdminAll();
 }
 async function loadAdminAll() {
