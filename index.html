@@ -4,174 +4,259 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RM STUDIO｜CPM2 成品號・Disney+ 共享位置・CarX Street</title>
+<link rel="icon" type="image/png" href="logo.png">
 <meta name="description" content="RM STUDIO 數位商品商店：CPM2 成品號、Disney+ 共享獨立位置（4K 高級會員、限一台裝置），銀行匯款／Apple 點數付款，CPM2 現貨自動發號、Disney+ 由客服處理交付。">
 <style>
 :root{
-  --bg:#0b0d12; --bg2:#12151d; --card:#171b25; --card2:#1d2230;
-  --line:#262d3f; --text:#f2f4f8; --muted:#9aa4b8; --accent:#ff4d2e;
-  --accent2:#ffb02e; --ok:#2ecc71; --warn:#ffb02e; --radius:16px;
+  --bg:#ffffff; --soft:#f5f5f7; --soft2:#fafafa; --card:#ffffff;
+  --line:#e5e5e7; --line2:#d2d2d7; --text:#1d1d1f; --muted:#6e6e73;
+  --accent:#0071e3; --accent-dark:#005bb8; --accent-soft:#eef5ff;
+  --ok:#137a3a; --ok-bg:#e9f7ee; --warn:#9a5b00; --warn-bg:#fff6e5;
+  --err:#c81e1e; --err-bg:#fef0f0; --radius:18px;
+  --shadow:0 2px 14px rgba(0,0,0,.06),0 1px 3px rgba(0,0,0,.05);
+  --shadow-lg:0 12px 36px rgba(0,0,0,.10),0 2px 8px rgba(0,0,0,.06);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
-  line-height:1.6;-webkit-text-size-adjust:100%}
-a{color:var(--accent2);text-decoration:none}
+  line-height:1.65;-webkit-text-size-adjust:100%;font-size:16px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
 img,svg{max-width:100%}
-.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
-.checker{height:10px;background:
-  repeating-conic-gradient(#e8e8e8 0% 25%,#151515 0% 50%) 0 0/20px 10px;opacity:.85}
-header{position:sticky;top:0;z-index:50;background:rgba(11,13,18,.92);
-  backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;gap:14px;padding:12px 0;flex-wrap:wrap}
-.logo{font-weight:900;font-size:1.25rem;letter-spacing:.06em;color:var(--text)}
-.logo span{color:var(--accent)}
-.nav nav{display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;font-size:.95rem}
-.nav nav a{color:var(--muted)}
-.nav nav a:hover{color:var(--text)}
-#verify-banner{display:none;background:rgba(255,176,46,.16);border-bottom:1px solid rgba(255,176,46,.45);
-  color:#ffe1a8;text-align:center;padding:8px 12px;font-size:.92rem}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);
+  backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;gap:18px;padding:10px 0;min-height:58px}
+.logo{display:flex;align-items:center;flex:none}
+.logo img{height:34px;width:auto;display:block}
+.nav nav{display:flex;gap:20px;align-items:center;margin-left:auto;font-size:.95rem;flex-wrap:wrap;justify-content:flex-end}
+.nav nav a{color:var(--text);font-weight:500;white-space:nowrap}
+.nav nav a:hover{color:var(--accent);text-decoration:none}
+#nav-admin{font-weight:700}
+.user-chip{display:inline-flex;align-items:center;gap:8px;background:var(--soft);
+  border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 5px;
+  font-size:.88rem;color:var(--text);max-width:210px}
+.user-chip .avatar{width:26px;height:26px;border-radius:50%;background:#1d1d1f;color:#fff;
+  display:grid;place-items:center;font-size:.8rem;font-weight:800;flex:none}
+.user-chip .uemail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#verify-banner{display:none;background:var(--warn-bg);border-bottom:1px solid #f0dcb4;
+  color:#7a4a00;text-align:center;padding:9px 12px;font-size:.92rem}
 #verify-banner button{margin-left:8px}
-.auth-tabs{display:flex;gap:8px;margin:14px 0}
-.auth-tabs button{flex:1}
-.my-order{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg2);margin-bottom:12px}
-.my-order .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-#demo-banner{display:none;background:linear-gradient(90deg,#7a4a00,#a86a00);
-  color:#fff3d6;text-align:center;padding:8px 12px;font-size:.92rem;font-weight:700}
-.hero{padding:44px 0 30px;background:
-  radial-gradient(700px 320px at 85% -60px,rgba(255,77,46,.35),transparent 60%),
-  radial-gradient(600px 300px at 0% 0%,rgba(255,176,46,.18),transparent 60%),
-  linear-gradient(180deg,#141824,var(--bg))}
-.hero h1{font-size:clamp(1.7rem,6vw,2.7rem);line-height:1.25;margin:0 0 12px}
+#demo-banner{display:none;background:#1d1d1f;color:#f5f5f7;
+  text-align:center;padding:9px 12px;font-size:.92rem;font-weight:600}
+.hero{padding:72px 0 56px;background:linear-gradient(180deg,#fbfbfd,var(--soft));
+  text-align:center;border-bottom:1px solid var(--line)}
+.hero .eyebrow{font-size:.9rem;font-weight:700;letter-spacing:.14em;color:var(--muted);
+  text-transform:uppercase;margin:0 0 14px}
+.hero h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.18;margin:0 0 16px;font-weight:800;letter-spacing:-.01em}
 .hero h1 .hl{color:var(--accent)}
-.hero p{color:var(--muted);max-width:640px;margin:0 0 20px}
-.badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
-.badge{border:1px solid var(--line);background:var(--card);border-radius:999px;
-  padding:5px 12px;font-size:.85rem;color:var(--muted)}
+.hero p{color:var(--muted);max-width:680px;margin:0 auto 26px;font-size:1.05rem}
+.badges{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:26px 0 0}
+.badge{border:1px solid var(--line);background:#fff;border-radius:999px;
+  padding:6px 14px;font-size:.88rem;color:var(--muted)}
 .badge b{color:var(--text)}
-.btn{display:inline-block;border:0;cursor:pointer;border-radius:12px;padding:12px 22px;
-  font-size:1rem;font-weight:800;background:linear-gradient(90deg,var(--accent),#ff7a2e);
-  color:#fff;text-align:center}
-.btn:hover{filter:brightness(1.08)}
+.btn{display:inline-block;border:1px solid transparent;cursor:pointer;border-radius:999px;
+  padding:12px 26px;font-size:1rem;font-weight:600;background:var(--accent);
+  color:#fff;text-align:center;font-family:inherit;transition:background .15s}
+.btn:hover{background:var(--accent-dark);text-decoration:none}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-.btn.small{padding:9px 16px;font-size:.95rem}
-section{padding:34px 0}
-h2{font-size:1.45rem;margin:0 0 6px}
-.sub{color:var(--muted);margin:0 0 20px}
-.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
-  border-radius:var(--radius);padding:20px;position:relative}
-.card.featured{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 12px 32px rgba(255,77,46,.18)}
-.tag{position:absolute;top:-11px;right:16px;background:var(--accent);color:#fff;
-  font-size:.8rem;font-weight:800;border-radius:999px;padding:3px 12px}
-.tag.soon{background:#3a4358}
-.card h3{margin:0 0 4px;font-size:1.2rem}
-.card .variant{color:var(--muted);font-size:.92rem}
-.price{font-size:2rem;font-weight:900;margin:10px 0 2px}
+.btn.ghost{background:#fff;border-color:var(--line2);color:var(--text)}
+.btn.ghost:hover{background:var(--soft)}
+.btn.dark{background:#1d1d1f}
+.btn.dark:hover{background:#333}
+.btn.danger{background:#fff;border-color:#f0c4c4;color:var(--err)}
+.btn.danger:hover{background:var(--err-bg)}
+.btn.small{padding:8px 18px;font-size:.93rem}
+.btn.block{width:100%}
+section{padding:56px 0}
+section.alt{background:var(--soft)}
+h2{font-size:1.7rem;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 28px}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:26px;position:relative;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.card.featured{border-color:#1d1d1f;box-shadow:var(--shadow-lg)}
+.card-media{height:104px;border-radius:14px;margin:-6px -6px 20px;display:flex;
+  align-items:center;justify-content:center;background:var(--soft);
+  font-size:1.9rem;font-weight:900;letter-spacing:.04em;color:#1d1d1f;text-align:center;padding:0 12px}
+.card-media.invert{background:#1d1d1f;color:#fff}
+.card-media.blue{background:var(--accent-soft);color:var(--accent-dark)}
+.tag{position:absolute;top:14px;right:14px;background:#1d1d1f;color:#fff;
+  font-size:.78rem;font-weight:700;border-radius:999px;padding:4px 12px;z-index:1}
+.tag.soon{background:#e8e8ed;color:var(--muted)}
+.card h3{margin:0 0 2px;font-size:1.25rem;font-weight:800}
+.card .variant{color:var(--muted);font-size:.95rem}
+.price{font-size:2.15rem;font-weight:800;margin:14px 0 0;letter-spacing:-.02em}
 .price small{font-size:.9rem;color:var(--muted);font-weight:600}
-.per{color:var(--muted);font-size:.88rem;margin-bottom:12px}
-.card ul{margin:0 0 16px;padding-left:1.15em;color:#d7dce8}
-.card ul li{margin:3px 0}
-.stock{font-size:.88rem;margin-bottom:12px;color:var(--ok)}
-.stock.out{color:var(--accent)}
+.per{color:var(--muted);font-size:.9rem;margin-bottom:16px}
+.card ul{margin:0 0 18px;padding-left:1.2em;color:#3a3a3c;flex:1}
+.card ul li{margin:5px 0}
+.card p{color:#3a3a3c}
+.stock{font-size:.92rem;margin-bottom:16px;color:var(--ok);font-weight:600}
+.stock.out{color:var(--err)}
 .stock.demo{color:var(--warn)}
-.warnbox{background:rgba(255,176,46,.1);border:1px solid rgba(255,176,46,.45);
-  border-radius:12px;padding:12px 14px;font-size:.93rem;margin:12px 0}
-.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px;margin:14px 0}
-.plan{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg2);
+.warnbox{background:var(--warn-bg);border:1px solid #f0dcb4;color:#6b4700;
+  border-radius:14px;padding:14px 16px;font-size:.95rem;margin:14px 0;line-height:1.6}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:10px;margin:16px 0}
+.plan{border:1px solid var(--line);border-radius:14px;padding:14px 8px;background:#fff;
   cursor:pointer;text-align:center;color:var(--text);font:inherit;width:100%}
-.plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.plan .d{font-weight:800}
-.plan .p{font-size:1.25rem;font-weight:900;color:var(--accent2)}
-.plan .m{font-size:.8rem;color:var(--muted)}
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
-table{border-collapse:collapse;width:100%;min-width:520px;background:var(--card)}
-th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left}
-th{background:var(--bg2)}
+.plan:hover{border-color:var(--line2)}
+.plan[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);
+  box-shadow:0 0 0 1px var(--accent)}
+.plan .d{font-weight:700}
+.plan .p{font-size:1.3rem;font-weight:800}
+.plan .m{font-size:.82rem;color:var(--muted)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);
+  background:#fff;box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;min-width:520px;background:#fff}
+th,td{padding:14px 18px;border-bottom:1px solid var(--line);text-align:left}
+tr:last-child td{border-bottom:0}
+th{background:var(--soft);font-weight:700}
 td.yes{color:var(--ok);font-weight:700}
-.steps{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
-.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
-.step .no{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));font-weight:900;margin-bottom:10px}
-.step h3{margin:0 0 6px;font-size:1.05rem}
-.step p{margin:0;color:var(--muted);font-size:.94rem}
-details{background:var(--card);border:1px solid var(--line);border-radius:12px;
-  padding:14px 16px;margin-bottom:10px}
-summary{cursor:pointer;font-weight:700}
+.steps{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.step{background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  padding:24px;box-shadow:var(--shadow)}
+.step .no{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  background:#1d1d1f;color:#fff;font-weight:800;margin-bottom:14px}
+.step h3{margin:0 0 8px;font-size:1.08rem}
+.step p{margin:0;color:var(--muted);font-size:.96rem}
+details{background:#fff;border:1px solid var(--line);border-radius:14px;
+  padding:16px 20px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:700;font-size:1.02rem}
 details p{color:var(--muted);margin:10px 0 2px}
 .view{display:none}
 .view.active{display:block}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  padding:22px;max-width:680px;margin:0 auto}
-label{display:block;font-weight:700;margin:16px 0 6px}
-input[type=email],input[type=text],input[type=password]{width:100%;padding:12px;border-radius:10px;
-  border:1px solid var(--line);background:var(--bg2);color:var(--text);font-size:1rem}
-.payopts{display:grid;gap:10px;margin-top:6px}
-.payopt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);
-  border-radius:12px;padding:13px 14px;background:var(--bg2);cursor:pointer}
-.payopt input{margin-top:4px}
-.payopt .t{font-weight:800}
-.payopt .d{color:var(--muted);font-size:.9rem}
-.summary{border-top:1px dashed var(--line);margin-top:20px;padding-top:14px}
-.summary .row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
-.summary .total{font-size:1.25rem;font-weight:900;color:var(--accent2)}
-input[type=file]{width:100%;padding:12px;border-radius:10px;border:1px dashed var(--line);
-  background:var(--bg2);color:var(--text);font-size:.95rem}
-.checklist{background:var(--bg2);border:1px solid var(--line);border-radius:12px;
-  padding:12px 14px;margin:12px 0;font-size:.93rem;color:#d7dce8}
-.checklist ul{margin:6px 0 0;padding-left:1.2em}
-.proof-preview{display:none;max-width:100%;max-height:320px;border-radius:12px;
-  border:1px solid var(--line);margin-top:10px}
-.admin-proof{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-top:10px}
-.admin-proof img{max-width:min(100%,360px);max-height:420px;border-radius:12px;border:1px solid var(--line)}
+.panel{background:#fff;border:1px solid var(--line);border-radius:20px;
+  padding:34px;max-width:680px;margin:0 auto;box-shadow:var(--shadow)}
+.panel.wide{max-width:880px}
+label{display:block;font-weight:600;margin:20px 0 8px}
+input[type=email],input[type=text],input[type=password]{width:100%;padding:13px 15px;
+  border-radius:12px;border:1px solid var(--line2);background:#fff;color:var(--text);
+  font-size:1rem;font-family:inherit}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+input[readonly]{background:var(--soft);color:var(--muted)}
+.payopts{display:grid;gap:12px;margin-top:6px}
+.payopt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);
+  border-radius:14px;padding:16px;background:#fff;cursor:pointer;margin:0;font-weight:400}
+.payopt:has(input:checked){border-color:var(--accent);background:var(--accent-soft);
+  box-shadow:0 0 0 1px var(--accent)}
+.payopt input{margin-top:5px;accent-color:var(--accent);width:18px;height:18px;flex:none}
+.payopt .t{font-weight:700}
+.payopt .d{color:var(--muted);font-size:.92rem}
+.summary{border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+.summary .row{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.summary .total{font-size:1.3rem;font-weight:800}
+input[type=file]{width:100%;padding:14px;border-radius:12px;border:1px dashed var(--line2);
+  background:var(--soft2);color:var(--text);font-size:.95rem;font-family:inherit}
+.checklist{background:var(--soft);border:1px solid var(--line);border-radius:14px;
+  padding:16px 18px;margin:14px 0;font-size:.95rem;color:#3a3a3c}
+.checklist ul{margin:8px 0 0;padding-left:1.2em}
+.proof-preview{display:none;max-width:100%;max-height:320px;border-radius:14px;
+  border:1px solid var(--line);margin-top:12px}
+.admin-proof{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-top:14px}
+.admin-proof img{max-width:min(100%,360px);max-height:420px;border-radius:14px;border:1px solid var(--line)}
 .admin-proof .serialbox{font-size:1.05rem;word-break:break-all}
-textarea,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);
-  background:var(--bg2);color:var(--text);font-size:1rem;font-family:inherit}
-textarea{min-height:110px;resize:vertical}
-.apple-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0;background:var(--bg2)}
+textarea,select{width:100%;padding:13px 15px;border-radius:12px;border:1px solid var(--line2);
+  background:#fff;color:var(--text);font-size:1rem;font-family:inherit}
+textarea{min-height:120px;resize:vertical}
+.apple-row{border:1px solid var(--line);border-radius:14px;padding:18px;margin:14px 0;background:var(--soft2)}
 .apple-row .rowhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .apple-row .rowhead b{font-size:1rem}
-.fulfill-box{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
-.agree{display:flex;gap:10px;align-items:flex-start;margin:18px 0;font-weight:400}
-.agree input{margin-top:5px}
-.msg{border-radius:12px;padding:13px 15px;margin:16px 0;display:none}
-.msg.err{display:block;background:rgba(255,77,46,.13);border:1px solid rgba(255,77,46,.5)}
-.msg.ok{display:block;background:rgba(46,204,113,.12);border:1px solid rgba(46,204,113,.5)}
-.msg.info{display:block;background:rgba(255,176,46,.1);border:1px solid rgba(255,176,46,.45)}
-.payload{background:#0a0c10;border:1px solid var(--line);border-radius:12px;
-  padding:16px;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,Menlo,monospace}
+.fulfill-box{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
+.agree{display:flex;gap:10px;align-items:flex-start;margin:22px 0;font-weight:400}
+.agree input{margin-top:5px;accent-color:var(--accent);width:18px;height:18px;flex:none}
+.msg{border-radius:14px;padding:14px 16px;margin:16px 0;display:none;line-height:1.6}
+.msg.err{display:block;background:var(--err-bg);border:1px solid #f3c2c2;color:#8f1414}
+.msg.ok{display:block;background:var(--ok-bg);border:1px solid #bfe6cc;color:#0d5c2b}
+.msg.info{display:block;background:var(--accent-soft);border:1px solid #c7defc;color:#17457e}
+.payload{background:var(--soft);border:1px solid var(--line);border-radius:14px;
+  padding:18px;white-space:pre-wrap;word-break:break-all;
+  font-family:ui-monospace,Menlo,monospace;font-size:.98rem;line-height:1.7}
 .policy{max-width:820px;margin:0 auto}
-.policy h3{margin:24px 0 8px}
-.policy p,.policy li{color:#d7dce8}
+.policy h3{margin:28px 0 8px}
+.policy p,.policy li{color:#3a3a3c}
 .placeholder{color:var(--warn);font-weight:700}
-footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:.92rem}
-footer .links{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
-footer a{color:var(--muted)}
-.version{opacity:.75}
-@media (max-width:560px){
-  .nav nav{margin-left:0}
-  .hero{padding:30px 0 22px}
-  .panel{padding:18px 14px}
+/* 狀態標籤 */
+.pill{display:inline-block;border-radius:999px;padding:3px 12px;font-size:.85rem;
+  font-weight:700;white-space:nowrap;background:var(--soft);color:var(--muted);
+  border:1px solid var(--line)}
+.pill.pending,.pill.awaiting_confirmation{background:var(--warn-bg);color:var(--warn);border-color:#f0dcb4}
+.pill.procuring,.pill.paid{background:var(--accent-soft);color:var(--accent-dark);border-color:#c7defc}
+.pill.delivered{background:var(--ok-bg);color:var(--ok);border-color:#bfe6cc}
+.pill.rejected,.pill.expired,.pill.failed,.pill.paid_out_of_stock{background:var(--err-bg);color:var(--err);border-color:#f3c2c2}
+/* 我的訂單 */
+.my-order{border:1px solid var(--line);border-radius:16px;padding:20px 22px;
+  background:#fff;margin-bottom:16px;box-shadow:var(--shadow)}
+.my-order .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.my-order .title{font-weight:800;font-size:1.08rem}
+.my-order .amount{font-weight:800;font-size:1.1rem}
+.my-order .meta{color:var(--muted);font-size:.92rem;margin-top:6px}
+/* 登入 */
+.auth-tabs{display:flex;gap:6px;margin:22px 0 4px;background:var(--soft);
+  border:1px solid var(--line);border-radius:999px;padding:4px}
+.auth-tabs button{flex:1;border:0;background:transparent;border-radius:999px;
+  padding:9px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.auth-tabs button.on{background:#fff;color:var(--text);box-shadow:var(--shadow)}
+.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;
+  background:#fff;border:1px solid var(--line2);border-radius:999px;padding:13px;
+  font:inherit;font-size:1rem;font-weight:600;color:var(--text);cursor:pointer}
+.google-btn:hover{background:var(--soft)}
+.google-btn .g{font-weight:900;font-size:1.15rem;color:#4285f4}
+.divider{display:flex;align-items:center;gap:14px;color:var(--muted);
+  font-size:.88rem;margin:22px 0 0}
+.divider::before,.divider::after{content:"";flex:1;border-top:1px solid var(--line)}
+/* 後台 */
+.admin-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.admin-order{border:1px solid var(--line);border-radius:16px;padding:22px;
+  background:#fff;margin-bottom:16px;box-shadow:var(--shadow)}
+.admin-order .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.admin-order .oid{font-weight:800;word-break:break-all}
+.admin-order .meta{color:var(--muted);font-size:.94rem;margin-top:6px;line-height:1.7}
+.admin-order .proof{margin-top:12px;background:var(--soft2);border:1px solid var(--line);
+  border-radius:12px;padding:14px 16px;line-height:1.8}
+.admin-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.admin-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+.admin-section{margin-top:36px;border-top:1px solid var(--line);padding-top:28px}
+footer{border-top:1px solid var(--line);background:var(--soft);
+  padding:44px 0 48px;color:var(--muted);font-size:.94rem}
+footer .flogo{height:40px;width:auto;display:block;margin-bottom:18px}
+footer .links{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:16px}
+footer a{color:var(--text)}
+.version{opacity:.7;margin-top:10px}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .nav{gap:10px;padding:8px 0}
+  .logo img{height:28px}
+  .nav nav{gap:14px;font-size:.92rem}
+  .nav .hide-sm{display:none}
+  .user-chip{max-width:150px}
+  .hero{padding:48px 0 40px}
+  section{padding:40px 0}
+  h2{font-size:1.45rem}
+  .panel{padding:24px 18px;border-radius:16px}
+  .card{padding:22px}
   .btn{width:100%}
-  .btn.small{width:auto}
+  .btn.small,.admin-actions .btn,.admin-toolbar .btn{width:auto}
+  .admin-actions .btn{flex:1}
+  th,td{padding:12px 14px}
 }
 </style>
 </head>
 <body>
-<div class="checker" aria-hidden="true"></div>
 <header>
   <div class="wrap nav">
-    <a class="logo" href="#/">RM <span>STUDIO</span></a>
+    <a class="logo" href="#/" aria-label="RM STUDIO 首頁"><img src="logo.png" alt="RM STUDIO"></a>
     <nav>
       <a href="#products">商品</a>
-      <a href="#how">購買流程</a>
-      <a href="#faq">常見問題</a>
+      <a href="#how" class="hide-sm">購買流程</a>
+      <a href="#faq" class="hide-sm">常見問題</a>
       <a href="#/order-status">訂單查詢</a>
       <a href="#/my-orders">我的訂單</a>
-      <a href="#/contact">聯絡我們</a>
+      <a href="#/contact" class="hide-sm">聯絡我們</a>
       <a href="#/login" id="nav-login">登入／註冊</a>
-      <span id="nav-user" style="display:none;color:var(--muted)"></span>
+      <a href="#/admin" id="nav-admin" style="display:none">後台</a>
+      <span id="nav-user" class="user-chip" style="display:none"><span class="avatar" id="nav-avatar">R</span><span class="uemail" id="nav-user-email"></span></span>
       <a href="#/" id="nav-logout" style="display:none">登出</a>
     </nav>
   </div>
@@ -182,6 +267,7 @@ footer a{color:var(--muted)}
 <main id="view-home" class="view active">
   <div class="hero">
     <div class="wrap">
+      <p class="eyebrow">RM STUDIO 數位商品商店</p>
       <h1>遊戲成品號・影音共享位置<br><span class="hl">CPM2 現貨自動發號</span></h1>
       <p>RM STUDIO 經營遊戲帳號多年，現在把商品搬上網站：選好商品下單，用銀行匯款或 Apple 點數付款。CPM2 成品號為現貨，客服確認收款後系統自動發號；Disney+ 共享位置付款確認後由客服處理交付，請稍候客服通知。價格、規格、保固規則全部公開標示。</p>
       <div class="badges">
@@ -201,6 +287,7 @@ footer a{color:var(--muted)}
       <p class="sub">所有價格為新台幣（NT$）。付款方式：銀行匯款、Apple 點數。CPM2 現貨自動發號；Disney+ 付款確認後由客服處理交付，請稍候客服通知。</p>
       <div class="grid">
         <article class="card">
+          <div class="card-media">CPM2</div>
           <h3>CPM2 成品號</h3>
           <div class="variant">標準版</div>
           <div class="price">NT$300</div>
@@ -219,6 +306,7 @@ footer a{color:var(--muted)}
 
         <article class="card featured">
           <span class="tag">推薦</span>
+          <div class="card-media invert">CPM2</div>
           <h3>CPM2 成品號</h3>
           <div class="variant">推薦版・金幣大幅升級</div>
           <div class="price">NT$500</div>
@@ -237,6 +325,7 @@ footer a{color:var(--muted)}
         </article>
 
         <article class="card">
+          <div class="card-media blue">Disney+</div>
           <h3>Disney+ 共享獨立位置</h3>
           <div class="variant">4K 高級會員・獨立觀影位置</div>
           <div class="price" id="disney-price">NT$99</div>
@@ -255,6 +344,7 @@ footer a{color:var(--muted)}
 
         <article class="card">
           <span class="tag soon">即將上架</span>
+          <div class="card-media">CarX Street</div>
           <h3>CarX Street 手機版</h3>
           <div class="variant">帳號商品籌備中</div>
           <div class="price">—</div>
@@ -270,7 +360,7 @@ footer a{color:var(--muted)}
     </div>
   </section>
 
-  <section>
+  <section class="alt">
     <div class="wrap">
       <h2>CPM2 兩種版本怎麼選？</h2>
       <p class="sub">差別只有金幣／C 幣數量，其餘內容相同。</p>
@@ -319,7 +409,7 @@ footer a{color:var(--muted)}
     </div>
   </section>
 
-  <section id="faq">
+  <section id="faq" class="alt">
     <div class="wrap">
       <h2>常見問題</h2>
       <p class="sub">下單前先看這裡，多數問題都有答案。</p>
@@ -456,7 +546,7 @@ footer a{color:var(--muted)}
       <li>保固期間：自交付日起至方案期限結束（30／90／180／365 天）。</li>
       <li>保固範圍：期限內因非人為因素導致無法觀看（例如位置失效、帳號異常），免費補一個新位置，期限不重新計算，以原到期日為準。</li>
       <li>不在保固範圍：人為登出、更換裝置、修改 PIN 或密碼、動到其他人的觀影位置、違反使用規則導致帳號異常等情形。</li>
-      <li>申請方式：於客服時間內透過<a href="#/contact">聯絡我們</a>提供訂單編號與下單 Email，確認後補發。</li>
+      <li>申請方式：於客服時間內透過<a href="#/contact" class="hide-sm">聯絡我們</a>提供訂單編號與下單 Email，確認後補發。</li>
     </ul>
     <h3>CPM2 成品號</h3>
     <ul>
@@ -478,7 +568,7 @@ footer a{color:var(--muted)}
       <li><b>未付款訂單：</b>下單後未於保留時間內付款並回報，訂單自動取消，不產生任何費用（CPM2 保留庫存一併釋放）。</li>
       <li><b>客服處理中訂單：</b>Disney+ 付款確認後由客服處理交付；若因我方因素無法交付，全額退款至原付款帳戶／原付款方式。</li>
       <li>退款僅退回原付款帳戶／原付款方式，不退至第三方帳戶；金額不符或來源不明款項將透過銀行退回原匯款帳戶。處理時間依銀行作業為準。</li>
-      <li>申請退款或售後問題，請透過<a href="#/contact">聯絡我們</a>提供訂單編號與下單 Email。</li>
+      <li>申請退款或售後問題，請透過<a href="#/contact" class="hide-sm">聯絡我們</a>提供訂單編號與下單 Email。</li>
     </ul>
   </div></section>
 </main>
@@ -531,7 +621,7 @@ footer a{color:var(--muted)}
       <li>交付之帳號資訊以加密方式儲存於系統，僅於交付時顯示給買家。</li>
     </ul>
     <h3>資料保存與刪除</h3>
-    <p>付款證明圖片於交付後 30 天刪除（訂單取消後 30 天、未送出證明逾 7 天亦會刪除）。訂單資料保存至售後與帳務需要期間屆滿。你可透過<a href="#/contact">聯絡我們</a>申請查詢、更正或刪除個人資料，我們將於客服時間內處理。</p>
+    <p>付款證明圖片於交付後 30 天刪除（訂單取消後 30 天、未送出證明逾 7 天亦會刪除）。訂單資料保存至售後與帳務需要期間屆滿。你可透過<a href="#/contact" class="hide-sm">聯絡我們</a>申請查詢、更正或刪除個人資料，我們將於客服時間內處理。</p>
   </div></section>
 </main>
 
@@ -557,10 +647,11 @@ footer a{color:var(--muted)}
       <p class="sub">下單需先登入，訂單會綁定你的帳號，之後可在「我的訂單」查看狀態與領取交付。</p>
       <div class="msg" id="auth-not-configured" style="display:none">登入功能尚未啟用，商品可正常瀏覽；下單功能待店家完成登入設定後開放。</div>
       <div id="auth-box">
-        <button class="btn" id="auth-google" type="button" style="width:100%">使用 Google 登入</button>
+        <button class="google-btn" id="auth-google" type="button"><span class="g">G</span>使用 Google 登入</button>
+        <div class="divider">或用 Email</div>
         <div class="auth-tabs">
-          <button class="btn small" id="auth-tab-login" type="button">Email 登入</button>
-          <button class="btn small ghost" id="auth-tab-register" type="button">Email 註冊</button>
+          <button class="on" id="auth-tab-login" type="button">Email 登入</button>
+          <button id="auth-tab-register" type="button">Email 註冊</button>
         </div>
         <form id="auth-form" novalidate>
           <label for="auth-email">Email</label>
@@ -568,7 +659,7 @@ footer a{color:var(--muted)}
           <label for="auth-password">密碼</label>
           <input type="password" id="auth-password" autocomplete="current-password" placeholder="至少 6 個字元" required>
           <div class="msg" id="auth-msg" role="alert"></div>
-          <button class="btn" type="submit" id="auth-submit">登入</button>
+          <button class="btn block" type="submit" id="auth-submit">登入</button>
           <p class="sub" style="margin-top:12px"><a href="#/login" id="auth-forgot">忘記密碼？寄送重設信</a></p>
         </form>
         <div id="auth-signed-in" style="display:none">
@@ -583,7 +674,7 @@ footer a{color:var(--muted)}
 
 <main id="view-my-orders" class="view">
   <section><div class="wrap">
-    <div class="panel" style="max-width:820px">
+    <div class="panel wide">
       <h2>我的訂單</h2>
       <p class="sub" id="my-orders-sub">登入後可查看你的訂單歷史、狀態與交付連結。</p>
       <div class="msg" id="my-orders-msg" role="alert"></div>
@@ -594,16 +685,17 @@ footer a{color:var(--muted)}
 
 <main id="view-admin" class="view">
   <section><div class="wrap">
-    <div class="panel" style="max-width:900px">
+    <div class="panel wide">
       <h2>管理員後台</h2>
-      <p class="sub">輸入 ADMIN_TOKEN 後載入訂單。CPM2 現貨：核對付款證明後一鍵確認收款自動發號。Disney+：確認收款後進入「客服處理中」，處理完成後在該訂單貼上交付內容送出，系統產生一次性交付連結。注意：截圖可偽造，確認前請核對銀行實際入帳（金額、末五碼、時間），Apple 點數請逐張核對手打序號、面額與照片。Token 只存在這個瀏覽器分頁，不會寫入網頁程式碼。</p>
+      <p class="sub">用管理員 Google 帳號登入即可直接管理訂單（導覽列會出現「後台」）；也可輸入 ADMIN_TOKEN 備援載入。CPM2 現貨：核對付款證明後一鍵確認收款自動發號。Disney+：確認收款後進入「客服處理中」，處理完成後在該訂單貼上交付內容送出，系統產生一次性交付連結。注意：截圖可偽造，確認前請核對銀行實際入帳（金額、末五碼、時間），Apple 點數請逐張核對手打序號、面額與照片。Token 只存在這個瀏覽器分頁，不會寫入網頁程式碼。</p>
+      <div class="msg ok" id="admin-account" style="display:none"></div>
       <form id="admin-form" novalidate>
-        <label for="admin-token">ADMIN_TOKEN</label>
+        <label for="admin-token">ADMIN_TOKEN（備援，管理員帳號登入時免填）</label>
         <input type="text" id="admin-token" autocomplete="off" placeholder="貼上管理員 Token">
         <div class="msg" id="admin-msg" role="alert"></div>
         <button class="btn" type="submit">載入訂單</button>
       </form>
-      <div id="admin-bulk" style="margin-top:24px;border-top:1px dashed var(--line);padding-top:18px">
+      <div id="admin-bulk" class="admin-section">
         <h3 style="margin:0 0 6px">CPM2 庫存批量匯入</h3>
         <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code>、<code>account----password</code> 或 <code>account : password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
         <label for="bulk-product">匯入商品</label>
@@ -621,25 +713,26 @@ footer a{color:var(--muted)}
           <button class="btn small" id="bulk-import" type="button">匯入庫存</button>
         </p>
       </div>
-      <div id="admin-orders" style="margin-top:20px"></div>
+      <div id="admin-orders" class="admin-section"></div>
     </div>
   </div></section>
 </main>
 
 <footer>
   <div class="wrap">
+    <img class="flogo" src="logo.png" alt="RM STUDIO">
     <div class="links">
       <a href="#products">商品</a>
-      <a href="#how">購買流程</a>
+      <a href="#how" class="hide-sm">購買流程</a>
       <a href="#/warranty">保固／補號規則</a>
       <a href="#/refund">退換貨政策</a>
       <a href="#/terms">服務條款</a>
       <a href="#/privacy">隱私權政策</a>
-      <a href="#/contact">聯絡我們</a>
+      <a href="#/contact" class="hide-sm">聯絡我們</a>
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.12-4</div>
+    <div class="version">v2026.12.12-5</div>
   </div>
 </footer>
 
@@ -731,6 +824,7 @@ if (el) el.textContent = CONFIG.CONTACT.email;
 
 /* ---------------- Firebase Auth（Google / Email 密碼） ---------------- */
 let currentUser = null;
+let isAdminUser = false;
 let authMode = 'login'; // 'login' | 'register'
 function firebaseConfigured() {
 const f = CONFIG.FIREBASE || {};
@@ -756,10 +850,20 @@ function updateAuthUI() {
 const loginLink = $('#nav-login'), userEl = $('#nav-user'), logoutLink = $('#nav-logout');
 if (currentUser) {
 loginLink.style.display = 'none';
-userEl.style.display = ''; userEl.textContent = currentUser.email || '';
+userEl.style.display = '';
+$('#nav-user-email').textContent = currentUser.email || '';
+$('#nav-avatar').textContent = (currentUser.email || 'R').charAt(0).toUpperCase();
 logoutLink.style.display = '';
 } else {
 loginLink.style.display = ''; userEl.style.display = 'none'; logoutLink.style.display = 'none';
+isAdminUser = false;
+}
+$('#nav-admin').style.display = isAdminUser ? '' : 'none';
+const adminAccount = $('#admin-account');
+if (adminAccount) {
+adminAccount.style.display = isAdminUser ? '' : 'none';
+if (isAdminUser) adminAccount.textContent =
+'已以管理員帳號登入（' + (currentUser.email || '') + '），可直接管理訂單，不需輸入 Token。';
 }
 $('#verify-banner').style.display =
 (currentUser && !currentUser.emailVerified) ? 'block' : 'none';
@@ -776,6 +880,10 @@ if (currentUser) $('#auth-signed-in-text').textContent =
 }
 if (form) form.style.display = currentUser ? 'none' : '';
 if (googleBtn) googleBtn.style.display = currentUser ? 'none' : '';
+const divider = document.querySelector('.divider');
+if (divider) divider.style.display = currentUser ? 'none' : '';
+const tabs = document.querySelector('.auth-tabs');
+if (tabs) tabs.style.display = currentUser ? 'none' : '';
 const coEmail = $('#co-email');
 if (coEmail && currentUser && currentUser.email) {
 coEmail.value = currentUser.email; coEmail.readOnly = true;
@@ -788,12 +896,29 @@ try {
 if (!firebase.apps.length) firebase.initializeApp(CONFIG.FIREBASE);
 } catch { return; }
 firebase.auth().getRedirectResult().catch((err) => showMsg('#auth-msg', authErrorText(err), 'err'));
-firebase.auth().onAuthStateChanged((user) => {
+firebase.auth().onAuthStateChanged(async (user) => {
 currentUser = user || null;
+isAdminUser = false;
+updateAuthUI();
+await checkAdmin();
 updateAuthUI();
 const path = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
 if (path === 'my-orders') loadMyOrders();
+if (path === 'admin' && isAdminUser) loadAdminOrders();
 });
+}
+async function checkAdmin() {
+isAdminUser = false;
+if (!currentUser || demoMode) return;
+try {
+const token = await getIdToken();
+if (!token) return;
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/me', {
+headers: { authorization: 'Bearer ' + token },
+});
+const data = await res.json().catch(() => ({}));
+isAdminUser = Boolean(res.ok && data.admin);
+} catch { isAdminUser = false; }
 }
 async function getIdToken() {
 if (!currentUser) return '';
@@ -801,8 +926,8 @@ try { return await currentUser.getIdToken(); } catch { return ''; }
 }
 function setAuthMode(mode) {
 authMode = mode;
-$('#auth-tab-login').className = 'btn small' + (mode === 'login' ? '' : ' ghost');
-$('#auth-tab-register').className = 'btn small' + (mode === 'register' ? '' : ' ghost');
+$('#auth-tab-login').className = mode === 'login' ? 'on' : '';
+$('#auth-tab-register').className = mode === 'register' ? 'on' : '';
 $('#auth-submit').textContent = mode === 'login' ? '登入' : '註冊並寄送驗證信';
 $('#auth-password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
 }
@@ -854,7 +979,7 @@ showMsg('#auth-msg', '重設密碼信已寄出，請至信箱操作。', 'ok');
 }
 async function signOutUser() {
 if (authReady()) { try { await firebase.auth().signOut(); } catch { /* ignore */ } }
-currentUser = null; updateAuthUI();
+currentUser = null; isAdminUser = false; updateAuthUI();
 location.hash = '#/'; route();
 }
 
@@ -882,12 +1007,14 @@ if (!data.orders.length) {
 list.innerHTML = '<p class="sub">目前沒有訂單。<a href="#products">去看看商品</a></p>'; return;
 }
 list.innerHTML = data.orders.map((o) => {
-let html = '<div class="my-order"><div class="row"><b>'
-+ escHtml(o.productName) + '・' + escHtml(o.variantLabel) + '</b><span>' + nt(o.totalTwd) + '</span></div>'
-+ '<div class="row"><span class="sub">訂單編號 ' + escHtml(o.id) + '</span>'
-+ '<span>' + escHtml(STATUS_TEXT[o.status] || o.status) + '</span></div>'
-+ '<div class="sub">下單時間：' + new Date(o.createdAt).toLocaleString('zh-TW')
-+ '｜付款方式：' + (o.paymentMethod === 'bank' ? '銀行匯款' : 'Apple 點數') + '</div>';
+let html = '<div class="my-order"><div class="row"><span class="title">'
++ escHtml(o.productName) + '・' + escHtml(o.variantLabel) + '</span>'
++ '<span class="amount">' + nt(o.totalTwd) + '</span></div>'
++ '<div class="row" style="margin-top:8px"><span class="meta">訂單編號 ' + escHtml(o.id) + '</span>'
++ statusPill(o.status) + '</div>'
++ '<div class="meta">下單時間：' + new Date(o.createdAt).toLocaleString('zh-TW')
++ '｜付款方式：' + (o.paymentMethod === 'bank' ? '銀行匯款' : 'Apple 點數') + '</div>'
++ '<div class="meta">' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>';
 if (o.deliveryToken) {
 html += '<p style="margin:10px 0 0"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(o.deliveryToken) + '">開啟交付頁面（只能開啟一次）</a></p>';
@@ -973,6 +1100,7 @@ if (view === 'delivery') loadDelivery();
 if (view === 'order-status') prefillStatus();
 if (view === 'my-orders') loadMyOrders();
 if (view === 'login') updateAuthUI();
+if (view === 'admin') { updateAuthUI(); if (isAdminUser) loadAdminOrders(); }
 if (view!== 'home') window.scrollTo({ top: 0});
 }
 window.addEventListener('hashchange', route);
@@ -1356,6 +1484,13 @@ const last = JSON.parse(sessionStorage.getItem('rm-last-order') || 'null');
 if (q.get('orderId')) $('#st-order').value = q.get('orderId');
 else if (last) { $('#st-order').value = last.id; $('#st-email').value = last.email;}
 }
+const STATUS_SHORT = {
+pending: '待付款', awaiting_confirmation: '待確認', procuring: '客服處理中',
+rejected: '已取消', paid: '已付款', delivered: '已交付', expired: '已逾期',
+failed: '付款失敗', paid_out_of_stock: '庫存不足待處理',
+};
+const statusPill = (status) => '<span class="pill ' + escHtml(status) + '">'
++ escHtml(STATUS_SHORT[status] || status) + '</span>';
 const STATUS_TEXT = {
 pending: '待付款（請於期限內完成付款並回報）',
 awaiting_confirmation: '待確認（已收到付款資訊，客服確認收款後交付）',
@@ -1393,7 +1528,9 @@ showMsg('#status-msg', '查無此訂單，請確認訂單編號與 Email 是否�
 return;
 }
 const o = data.order;
-let html = '<div class="summary"><div class="row"><span>狀態</span><span>'
+let html = '<div class="summary"><div class="row"><span>狀態</span>'
++ statusPill(o.status) + '</div>'
++ '<div class="row"><span></span><span class="sub">'
 + (STATUS_TEXT[o.status] || o.status) + '</span></div>'
 + '<div class="row"><span>金額</span><span>' + nt(o.totalTwd) + '</span></div></div>';
 if (o.deliveryToken) {
@@ -1465,6 +1602,14 @@ deliveryLoadedFor = '';
 const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g,
 (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function adminToken() { return sessionStorage.getItem('rm-admin-token') || ''; }
+// Admin API auth: signed-in admin account (Firebase ID token) first,
+// ADMIN_TOKEN input as fallback.
+async function adminHeaders(extra) {
+let token = '';
+if (isAdminUser && currentUser) token = await getIdToken();
+if (!token) token = adminToken();
+return { ...(extra || {}), authorization: 'Bearer ' + token };
+}
 async function submitAdmin(ev) {
 ev.preventDefault();
 const token = $('#admin-token').value.trim();
@@ -1489,17 +1634,19 @@ return;
 }
 try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/orders?limit=50', {
-headers: { authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders(),
 });
 const data = await res.json().catch(() => ({}));
 if (!res.ok) {
-showMsg('#admin-msg', res.status === 401 ? 'Token 不正確。' : '載入失敗，請稍後再試。', 'err');
+showMsg('#admin-msg', res.status === 401
+? '權限不足：請用管理員帳號登入，或確認 ADMIN_TOKEN 是否正確。'
+: '載入失敗，請稍後再試。', 'err');
 return;
 }
 $('#admin-msg').className = 'msg';
-box.innerHTML = '<p style="margin:0 0 14px">'
+box.innerHTML = '<div class="admin-toolbar">'
 + '<button class="btn small ghost" id="admin-export-csv" type="button">匯出紀錄 CSV</button> '
-+ '<button class="btn small ghost" id="admin-export-json" type="button">匯出紀錄 JSON</button></p>'
++ '<button class="btn small ghost" id="admin-export-json" type="button">匯出紀錄 JSON</button></div>'
 + (data.orders.length
 ? data.orders.map((o) => adminOrderCard(o, false)).join('')
 : '<p class="sub">目前沒有訂單。</p>');
@@ -1566,18 +1713,21 @@ const confirmLabel = madeToOrder ? '確認收款，進入客服處理中' : '確
 const fulfillHtml = o.status === 'procuring'
 ? '<div class="fulfill-box"><label>交付內容（處理完成後貼上，客人以一次性連結領取）</label>'
 + '<textarea data-fulfill-text="' + escHtml(o.id) + '" placeholder="例：帳號／登入資訊／指定位置／領取驗證碼方式等"></textarea>'
-+ '<p style="margin:10px 0 0"><button class="btn small" data-admin-fulfill="' + escHtml(o.id)
-+ '" type="button">送出交付內容</button> '
-+ '<button class="btn small ghost" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕（退款）</button></p></div>'
++ '<div class="admin-actions"><button class="btn small" data-admin-fulfill="' + escHtml(o.id)
++ '" type="button">送出交付內容</button>'
++ '<button class="btn small danger" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕（退款）</button></div></div>'
 : '';
-return '<div class="card" style="margin-bottom:14px">'
-+ '<div><b>' + escHtml(o.id) + '</b>｜' + escHtml(p ? p.name + '・' + p.variant : o.product_id)
-+ '｜' + nt(o.total_twd) + '｜' + (o.payment_method === 'bank' ? '銀行匯款' : 'Apple 點數') + '</div>'
-+ '<div>狀態：' + escHtml(STATUS_TEXT[o.status] || o.status) + '｜Email：' + escHtml(o.email) + '</div>'
-+ proofHtml + proofImageHtml + fraudNote + warn + fulfillHtml
+return '<div class="admin-order">'
++ '<div class="row"><span class="oid">' + escHtml(o.id) + '</span>' + statusPill(o.status) + '</div>'
++ '<div class="meta"><b>' + escHtml(p ? p.name + '・' + p.variant : o.product_id) + '</b>'
++ '｜' + nt(o.total_twd) + '｜' + (o.payment_method === 'bank' ? '銀行匯款' : 'Apple 點數')
++ '<br>Email：' + escHtml(o.email)
++ '<br>' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>'
++ '<div class="proof">' + proofHtml + '</div>'
++ proofImageHtml + fraudNote + warn + fulfillHtml
 + (canAct
-? '<p style="margin:12px 0 0"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button> '
-+ '<button class="btn small ghost" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕</button></p>'
+? '<div class="admin-actions"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button>'
++ '<button class="btn small danger" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕</button></div>'
 : '')
 + '</div>';
 }
@@ -1586,7 +1736,7 @@ $$('[data-proof-img]').forEach(async (img) => {
 try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/admin/proof-uploads/' + encodeURIComponent(img.dataset.proofImg), {
-headers: { authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders(),
 });
 if (!res.ok) throw new Error('load failed');
 img.src = URL.createObjectURL(await res.blob());
@@ -1607,7 +1757,7 @@ try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/admin/proof-uploads/' + encodeURIComponent(uploadId), {
 method: 'DELETE',
-headers: { authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders(),
 });
 if (!res.ok) throw new Error('delete failed');
 await loadAdminOrders();
@@ -1634,7 +1784,7 @@ try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/admin/orders/' + encodeURIComponent(orderId) + '/' + action, {
 method: 'POST',
-headers: { authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders(),
 });
 const data = await res.json().catch(() => ({}));
 if (!res.ok) {
@@ -1671,7 +1821,7 @@ try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/admin/orders/' + encodeURIComponent(orderId) + '/fulfill', {
 method: 'POST',
-headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders({ 'content-type': 'application/json' }),
 body: JSON.stringify({ payload }),
 });
 const data = await res.json().catch(() => ({}));
@@ -1745,7 +1895,7 @@ btn.disabled = true; btn.textContent = '匯入中…';
 try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/admin/inventory/bulk', {
 method: 'POST',
-headers: { 'content-type': 'application/json', authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders({ 'content-type': 'application/json' }),
 body: JSON.stringify({ productId: $('#bulk-product').value, text }),
 });
 const data = await res.json().catch(() => ({}));
@@ -1755,7 +1905,7 @@ showMsg('#bulk-msg', '匯入完成：新增 ' + data.added + ' 筆，批次內�
 + ' 筆，格式不正確 ' + data.invalid + ' 筆。', 'ok');
 } catch (err) {
 showMsg('#bulk-msg', '匯入失敗：' + ((err && err.message) || '請稍後再試')
-+ '（請確認 ADMIN_TOKEN 是否正確）', 'err');
++ '（請確認管理員登入或 ADMIN_TOKEN 是否正確）', 'err');
 } finally {
 btn.disabled = false; btn.textContent = '匯入庫存';
 }
@@ -1765,7 +1915,7 @@ async function downloadExport(format) {
 try {
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/admin/export?format=' + format, {
-headers: { authorization: 'Bearer ' + adminToken() },
+headers: await adminHeaders(),
 });
 if (!res.ok) throw new Error('export failed');
 const blob = await res.blob();

@@ -8,6 +8,7 @@ crons = ["*/10 * * * *"]
 
 [vars]
 FIREBASE_PROJECT_ID = "rm-studio-store"
+ADMIN_EMAILS = "rmcpmstore@gmail.com"
 ALLOWED_ORIGINS = "https://rmtechstudio.github.io"
 PUBLIC_API_BASE = "https://rm-studio-store.rmcpmstore.workers.dev"
 STORE_URL = "https://rmtechstudio.github.io/RM-STUDIO-Store/"
