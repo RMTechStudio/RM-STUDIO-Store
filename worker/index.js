@@ -876,12 +876,14 @@ async function checkLowStock(env, productIds, now) {
       let lastDay = null;
       try { lastDay = marker ? JSON.parse(marker.value) : null; } catch { lastDay = null; }
       if (lastDay === today) continue;
-      await setSetting(env, key, today, now);
-      await notifyAdmin(env, '⚠️ RM STUDIO 庫存低量提醒', [
+      const sent = await notifyAdmin(env, '⚠️ RM STUDIO 庫存低量提醒', [
         `商品：${product.name}・${product.variant_label}`,
         `可用庫存：${available}（門檻 ${threshold}）`,
         adminLink(env) ? `後台：${adminLink(env)}` : '',
       ]);
+      // Only mark as notified after a channel actually delivered, so
+      // configuring Telegram later the same day still gets the alert.
+      if (sent.telegram || sent.email) await setSetting(env, key, today, now);
     }
   } catch { /* never break the main flow */ }
 }
@@ -2430,6 +2432,18 @@ async function handleAdmin(env, request, path, now) {
       if (body[key] !== undefined) await setSetting(env, key, next[key], now);
     }
     return json({ ok: true, settings: await getSettings(env, now) });
+  }
+
+  if (path === '/api/admin/test-notify' && request.method === 'POST') {
+    const result = await notifyAdmin(env, '🔔 RM STUDIO 通知測試', [
+      '這是測試通知，收到代表通知設定正常。',
+      adminLink(env) ? `後台：${adminLink(env)}` : '',
+    ]);
+    return json({ ok: true, result,
+      configured: {
+        telegram: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
+        email: Boolean(env.RESEND_API_KEY && env.NOTIFY_EMAIL),
+      } });
   }
 
   if (path === '/api/admin/stats' && request.method === 'GET') {
