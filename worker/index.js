@@ -588,10 +588,27 @@ export async function createDelivery(env, order, now, { inventoryItemId = null, 
   return { delivered: true };
 }
 
-// ------------------------------------------------------- proof images (R2)
-// 匯款明細截圖 / Apple 序號照片 are stored in a PRIVATE R2 bucket (binding
-// PROOFS) under a random key. There is no public URL: the only read path is
-// the ADMIN_TOKEN-protected streaming endpoint. D1 keeps metadata only.
+// --------------------------------------------------- proof images (KV/R2)
+// 匯款明細截圖 / Apple 序號照片 are stored privately (binding PROOFS) under a
+// random key. Default storage is Workers KV (PROOFS_STORAGE=kv, free plan,
+// no payment method required); R2 also works with PROOFS_STORAGE=r2.
+// There is no public URL: the only read path is the ADMIN_TOKEN-protected
+// streaming endpoint. D1 keeps metadata only.
+async function proofPut(env, key, bytes, contentType) {
+  if (env.PROOFS_STORAGE === 'r2') {
+    await env.PROOFS.put(key, bytes, { httpMetadata: { contentType } });
+  } else {
+    await env.PROOFS.put(key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      { metadata: { contentType } });
+  }
+}
+async function proofGetBody(env, key) {
+  if (env.PROOFS_STORAGE === 'r2') {
+    const object = await env.PROOFS.get(key);
+    return object ? object.body : null;
+  }
+  return env.PROOFS.get(key, 'arrayBuffer');
+}
 
 function sniffImageType(bytes) {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
@@ -699,7 +716,7 @@ async function handleProofImageUpload(env, orderId, request, now) {
 
   const id = crypto.randomUUID();
   const r2Key = `proofs/${order.id}/${randomTokenHex(16)}.${PROOF_IMAGE_TYPES[sniffed]}`;
-  await env.PROOFS.put(r2Key, bytes, { httpMetadata: { contentType: sniffed } });
+  await proofPut(env, r2Key, bytes, sniffed);
   try {
     await env.DB.prepare(
       `INSERT INTO proof_uploads
@@ -1152,9 +1169,9 @@ async function handleAdmin(env, request, path, now) {
       return json({ ok: true, deleted: row.id });
     }
     if (!env.PROOFS) return json({ error: 'proof_storage_not_configured' }, 503);
-    const object = await env.PROOFS.get(row.r2_key);
-    if (!object) return json({ error: 'proof_object_missing' }, 404);
-    return new Response(object.body, {
+    const body = await proofGetBody(env, row.r2_key);
+    if (!body) return json({ error: 'proof_object_missing' }, 404);
+    return new Response(body, {
       headers: {
         'content-type': row.content_type,
         'content-length': String(row.size),
