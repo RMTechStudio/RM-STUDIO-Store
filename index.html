@@ -995,7 +995,9 @@ footer a{color:var(--text)}
           </div>
           <label for="set-low-stock">庫存低量門檻（可用庫存 ≤ 此數時總覽警告）</label>
           <input type="number" id="set-low-stock" min="0" step="1" inputmode="numeric" value="5">
-          <p style="margin-top:16px"><button class="btn small" type="submit">儲存設定</button></p>
+          <p style="margin-top:16px"><button class="btn small" type="submit">儲存設定</button>
+          <button class="btn small ghost" type="button" id="admin-test-notify">傳送測試通知</button></p>
+          <p class="sub">測試通知會傳到已設定的 Telegram／Email，確認新訂單通知能收到。</p>
         </form>
       </div>
     </div>
@@ -1061,7 +1063,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.12-11</div>
+    <div class="version">v2026.12.13-1</div>
   </div>
 </footer>
 
@@ -3467,6 +3469,20 @@ if (ev.key === 'Enter') { ev.preventDefault(); applyCoupon(); }
 $('#admin-product-add').addEventListener('submit', submitAdminProductAdd);
 $('#admin-coupon-add').addEventListener('submit', submitAdminCouponAdd);
 $('#admin-settings-form').addEventListener('submit', submitAdminSettings);
+const testNotifyBtn = $('#admin-test-notify');
+if (testNotifyBtn) testNotifyBtn.addEventListener('click', async () => {
+if (demoMode) { showMsg('#admin-settings-msg', '示範模式：不實際傳送通知。', 'info'); return; }
+testNotifyBtn.disabled = true;
+try {
+const { res, data } = await adminFetch('/api/admin/test-notify', { method: 'POST' });
+if (!res.ok) { showMsg('#admin-settings-msg', data.message || '測試通知失敗。', 'err'); return; }
+const r = data.result || {}; const c = data.configured || {};
+if (r.telegram || r.email) showMsg('#admin-settings-msg', '測試通知已傳送（' + [r.telegram ? 'Telegram' : '', r.email ? 'Email' : ''].filter(Boolean).join('、') + '），請確認有收到。', 'ok');
+else if (!c.telegram && !c.email) showMsg('#admin-settings-msg', '尚未設定通知管道（Telegram 或 Email），請先在 Cloudflare 填設定。', 'err');
+else showMsg('#admin-settings-msg', '通知傳送失敗，請檢查 token／chat id 是否正確、是否已先跟 bot 說話。', 'err');
+} catch { showMsg('#admin-settings-msg', '連不上商店伺服器。', 'err'); }
+finally { testNotifyBtn.disabled = false; }
+});
 $$('input[name="pay"]').forEach((el) => el.addEventListener('change', updateSummary));
 $('#checkout-form').addEventListener('submit', submitCheckout);
 $('#status-form').addEventListener('submit', submitStatus);
