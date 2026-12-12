@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend skeleton (v2026.12.12-9)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.12-11)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -27,6 +27,15 @@
 //   GET  /api/admin/proof-uploads/:id    (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stream private proof image
 //   DELETE /api/admin/proof-uploads/:id  (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) delete proof image + metadata
 //   POST /api/admin/proof-cleanup        (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) delete proof images past delete_after
+//   POST /api/quote                      (Firebase ID token) price cart + member/coupon discounts
+//   GET/POST/PATCH/DELETE /api/admin/products[/:id]  (admin) 商品管理
+//   GET/POST/PATCH/DELETE /api/admin/coupons[/:id]   (admin) 優惠碼管理
+//   GET/PUT /api/admin/settings          (admin) 公告/會員分級/低量門檻
+// Notifications (all optional, disabled when env unset): Telegram
+// (TELEGRAM_BOT_TOKEN+TELEGRAM_CHAT_ID) and/or Resend email
+// (RESEND_API_KEY+NOTIFY_EMAIL, optional RESEND_FROM) for new orders,
+// payment proofs and low stock; delivery email via Resend (link only,
+// never credentials).
 //
 // Secrets come ONLY from env (wrangler secret / .dev.vars). Nothing real is
 // hard-coded here. See ../.dev.vars.example and ../../README.md.
@@ -352,6 +361,21 @@ function parseInventoryPayload(text) {
 // ------------------------------------------------------------------ expiry
 
 export async function expireReservations(env, now) {
+  // Orders about to expire: give coupon uses back and cancel their items.
+  if (await hasV11(env, now)) {
+    const { results: expiring } = await env.DB.prepare(
+      `SELECT id FROM orders WHERE status = 'pending' AND expires_at < ?
+       /*expiring-orders*/`
+    ).bind(now).all();
+    for (const o of expiring) {
+      await returnCouponForOrder(env, o.id, now);
+      await env.DB.prepare(
+        `UPDATE order_items SET status = 'cancelled'
+          WHERE order_id = ? AND status IN ('pending','reserved')
+          /*order-items-cancel*/`
+      ).bind(o.id).run();
+    }
+  }
   const inv = await env.DB.prepare(
     `UPDATE inventory_items
         SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
@@ -456,6 +480,52 @@ async function requireUser(env, request, now) {
   }
 }
 
+
+// Unit-level items with per-unit delivery tokens (cart), or a synthesized
+// single item for legacy orders.
+async function orderItemsView(env, order, now = Date.now()) {
+  const items = await loadOrderItems(env, order.id, now);
+  const deliveries = (await env.DB.prepare(
+    'SELECT id, order_item_id, token_enc, token_iv, viewed_at FROM deliveries WHERE order_id = ? /*order-deliveries*/'
+  ).bind(order.id).all()).results;
+  const byItem = new Map(deliveries.filter((d) => d.order_item_id)
+    .map((d) => [d.order_item_id, d]));
+  if (!items.length) {
+    const product = await env.DB.prepare(
+      'SELECT id, name, variant_label, fulfillment FROM products WHERE id = ?'
+    ).bind(order.product_id).first();
+    const d = deliveries[0] || null;
+    const item = {
+      id: null, productId: order.product_id,
+      productName: product?.name || order.product_id,
+      variantLabel: product?.variant_label || '',
+      qty: 1, unitPriceTwd: order.amount_twd,
+      fulfillment: isMadeToOrder(product || order) ? 'made_to_order' : 'stock',
+      status: order.status === 'delivered' ? 'delivered'
+        : order.status === 'procuring' ? 'procuring' : order.status,
+    };
+    if (d && !d.viewed_at) item.deliveryToken = await decryptText(env, d.token_enc, d.token_iv);
+    else if (d) item.deliveryViewed = true;
+    return [item];
+  }
+  const out = [];
+  for (const item of items) {
+    const view = {
+      id: item.id, productId: item.product_id,
+      productName: item.product_name || item.product_id,
+      variantLabel: item.variant_label || '',
+      qty: item.qty, unitPriceTwd: item.unit_price_twd,
+      fulfillment: item.fulfillment, status: item.status,
+    };
+    const d = byItem.get(item.id)
+      || deliveries.find((x) => x.id === item.delivery_id) || null;
+    if (d && !d.viewed_at) view.deliveryToken = await decryptText(env, d.token_enc, d.token_iv);
+    else if (d) view.deliveryViewed = true;
+    out.push(view);
+  }
+  return out;
+}
+
 async function handleMyOrders(env, request, now) {
   const { user, error } = await requireUser(env, request, now);
   if (error) return error;
@@ -469,7 +539,8 @@ async function handleMyOrders(env, request, now) {
   }
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
-            o.status, o.created_at, o.expires_at,
+            o.amount_twd, o.status, o.created_at, o.expires_at,
+            o.merchant_order_no,
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -487,23 +558,332 @@ async function handleMyOrders(env, request, now) {
       email: o.email,
       paymentMethod: o.payment_method,
       totalTwd: o.total_twd,
+      subtotalTwd: o.subtotal_twd ?? o.amount_twd ?? o.total_twd,
+      memberDiscountTwd: o.member_discount_twd ?? 0,
+      couponDiscountTwd: o.coupon_discount_twd ?? 0,
+      couponCode: o.coupon_code ?? null,
+      merchantOrderNo: o.merchant_order_no || null,
       status: o.status,
       createdAt: o.created_at,
       expiresAt: o.expires_at,
     };
-    if (o.status === 'delivered') {
-      const delivery = await env.DB.prepare(
-        'SELECT token_enc, token_iv, viewed_at FROM deliveries WHERE order_id = ?'
-      ).bind(o.id).first();
-      if (delivery && !delivery.viewed_at) {
-        out.deliveryToken = await decryptText(env, delivery.token_enc, delivery.token_iv);
-      } else if (delivery) {
-        out.deliveryViewed = true;
-      }
-    }
+    out.items = await orderItemsView(env, o, now);
+    const firstToken = out.items.find((i) => i.deliveryToken);
+    if (firstToken) out.deliveryToken = firstToken.deliveryToken;
+    else if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
     orders.push(out);
   }
-  return json({ user: { uid: user.uid, email: user.email }, orders });
+  const settings = await getSettings(env, now);
+  const member = await memberInfo(env, user, settings, now);
+  return json({ user: { uid: user.uid, email: user.email }, member, orders });
+}
+
+
+// ------------------------------------------- v11 features (migration probe)
+// migration-v11-features.sql adds order_items/coupons/settings + discount
+// columns. Probe (cached 60s) so legacy single-item orders keep working
+// before the migration; cart/coupon/settings then return migration_required.
+const v11Cache = new WeakMap();
+async function hasV11(env, now = Date.now()) {
+  const cached = v11Cache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare('SELECT key FROM settings LIMIT 1 /*v11-probe*/').first();
+    await env.DB.prepare('SELECT id FROM order_items LIMIT 1 /*v11-probe-items*/').first();
+    await env.DB.prepare('SELECT id FROM coupons LIMIT 1 /*v11-probe-coupons*/').first();
+    value = true;
+  } catch { value = false; }
+  v11Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
+}
+function migrationRequired(what) {
+  return json({ error: 'migration_required',
+    message: `${what}需先執行 migration-v11-features.sql。` }, 503);
+}
+
+const DEFAULT_MEMBER_TIERS = [
+  { thresholdTwd: 0, rate: 1, name: '一般會員' },
+  { thresholdTwd: 1000, rate: 0.95, name: '銀卡會員' },
+  { thresholdTwd: 3000, rate: 0.9, name: '金卡會員' },
+  { thresholdTwd: 10000, rate: 0.85, name: '鑽石會員' },
+];
+const DEFAULT_SETTINGS = {
+  announcement: { enabled: false, text: '', url: '' },
+  memberEnabled: true,
+  memberTiers: DEFAULT_MEMBER_TIERS,
+  lowStockThreshold: 5,
+};
+
+async function getSettings(env, now = Date.now()) {
+  const out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  if (!(await hasV11(env, now))) return out;
+  try {
+    const { results } = await env.DB.prepare(
+      'SELECT key, value FROM settings /*settings*/').all();
+    for (const row of results) {
+      if (!(row.key in out)) continue;
+      try { out[row.key] = JSON.parse(row.value); } catch { /* keep default */ }
+    }
+  } catch { /* defaults */ }
+  if (!Array.isArray(out.memberTiers) || !out.memberTiers.length) {
+    out.memberTiers = JSON.parse(JSON.stringify(DEFAULT_MEMBER_TIERS));
+  }
+  out.memberTiers.sort((a, b) => a.thresholdTwd - b.thresholdTwd);
+  return out;
+}
+
+async function setSetting(env, key, value, now) {
+  await env.DB.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+       updated_at = excluded.updated_at /*setting-set*/`
+  ).bind(key, JSON.stringify(value), now).run();
+}
+
+// ------------------------------------------------------- notifications
+// Optional channels, silently disabled when env is unset; failures never
+// break ordering/delivery. Telegram uses a NEW bot token Chang fills in
+// (never the existing tg-order-bot). Email goes through Resend.
+export async function sendEmail(env, to, subject, text) {
+  if (!env.RESEND_API_KEY || !to) return false;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM || 'RM STUDIO <onboarding@resend.dev>',
+        to: [to], subject, text,
+      }),
+    });
+    return Boolean(res && res.ok);
+  } catch { return false; }
+}
+
+export async function notifyAdmin(env, subject, lines) {
+  const text = [subject, ...lines].filter(Boolean).join('\n');
+  const result = { telegram: false, email: false };
+  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+    try {
+      const res = await fetch(
+        `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text }),
+        });
+      result.telegram = Boolean(res && res.ok);
+    } catch { /* disabled/broken channel must not break orders */ }
+  }
+  if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
+    result.email = await sendEmail(env, env.NOTIFY_EMAIL, subject, text);
+  }
+  return result;
+}
+
+function adminLink(env) {
+  return env.STORE_URL ? `${env.STORE_URL.replace(/\/?$/, '/')}#/admin` : '';
+}
+function orderNotifyLines(env, order, itemsText) {
+  return [
+    `訂單：${order.merchant_order_no}`,
+    itemsText ? `商品：${itemsText}` : '',
+    `金額：NT$${order.total_twd}`,
+    `購買者：${order.email}`,
+    `狀態：${order.status}`,
+    adminLink(env) ? `後台：${adminLink(env)}` : '',
+  ];
+}
+
+// ------------------------------------------------------- member pricing
+async function memberInfo(env, user, settings, now) {
+  let spent = 0;
+  if (user?.uid) {
+    const row = await env.DB.prepare(
+      `SELECT COALESCE(SUM(total_twd), 0) AS spent FROM orders
+        WHERE user_uid = ?
+          AND status IN ('paid','procuring','delivered','paid_out_of_stock')
+        /*member-spent*/`
+    ).bind(user.uid).first();
+    spent = Number(row?.spent || 0);
+  }
+  const tiers = settings.memberTiers;
+  let tier = tiers[0];
+  let next = null;
+  for (const t of tiers) {
+    if (spent >= t.thresholdTwd) tier = t;
+    else if (!next) next = t;
+  }
+  const enabled = settings.memberEnabled !== false;
+  return {
+    spentTwd: spent,
+    tierName: tier.name,
+    rate: enabled ? tier.rate : 1,
+    nextTier: next ? next.name : null,
+    nextThresholdTwd: next ? next.thresholdTwd : null,
+  };
+}
+
+function normalizeItemsInput(body) {
+  let raw = Array.isArray(body.items) ? body.items : null;
+  if (!raw && body.productId) raw = [{ productId: body.productId, qty: body.qty || 1 }];
+  if (!raw || !raw.length) return null;
+  const merged = new Map();
+  for (const entry of raw) {
+    const productId = String(entry?.productId || '').trim();
+    const qty = Math.floor(Number(entry?.qty ?? 1));
+    if (!productId || !Number.isFinite(qty) || qty < 1 || qty > 50) return null;
+    merged.set(productId, (merged.get(productId) || 0) + qty);
+  }
+  const items = [...merged.entries()].map(([productId, qty]) => ({ productId, qty }));
+  if (items.reduce((n, i) => n + i.qty, 0) > 50) return null;
+  return items;
+}
+
+// Price a cart: member discount first, then coupon on the discounted base
+// (restricted coupons only count their eligible lines, member rate applied
+// proportionally). Total never drops below NT$1.
+async function priceCart(env, user, itemsInput, couponCode, now) {
+  const settings = await getSettings(env, now);
+  const lines = [];
+  for (const item of itemsInput) {
+    const product = await env.DB.prepare(
+      'SELECT id, name, variant_label, price_twd, active, fulfillment FROM products WHERE id = ?'
+    ).bind(item.productId).first();
+    if (!product || product.active !== 1 || product.price_twd <= 0) {
+      return { error: json({ error: 'product_not_available',
+        message: '有商品已下架或不存在，請重新整理購物車。' }, 404) };
+    }
+    lines.push({ product, qty: item.qty, lineTotal: product.price_twd * item.qty });
+  }
+  const subtotal = lines.reduce((n, l) => n + l.lineTotal, 0);
+  const v11 = await hasV11(env, now);
+  const member = await memberInfo(env, user, settings, now);
+  if (!v11) member.rate = 1; // discounts need the v11 columns to persist
+  const memberDiscount = Math.floor(subtotal * (1 - member.rate));
+
+  let coupon = null;
+  let couponDiscount = 0;
+  const code = String(couponCode || '').trim().toUpperCase();
+  if (code) {
+    const fail = (message) => ({ error: json({ error: 'coupon_invalid', message }, 400) });
+    if (!v11) return { error: migrationRequired('優惠碼') };
+    const row = await env.DB.prepare(
+      'SELECT * FROM coupons WHERE code = ? /*coupon-by-code*/').bind(code).first();
+    if (!row || row.active !== 1) return fail('優惠碼不存在或已停用。');
+    if (row.expires_at && row.expires_at < now) return fail('優惠碼已過期。');
+    if (subtotal < (row.min_spend_twd || 0)) {
+      return fail(`此優惠碼需消費滿 NT$${row.min_spend_twd}。`);
+    }
+    if (row.max_uses !== null && row.max_uses !== undefined
+        && row.used_count >= row.max_uses) return fail('優惠碼已達使用上限。');
+    let productIds = [];
+    try { productIds = JSON.parse(row.product_ids || '[]'); } catch { productIds = []; }
+    const eligible = productIds.length
+      ? lines.filter((l) => productIds.includes(l.product.id))
+          .reduce((n, l) => n + l.lineTotal, 0)
+      : subtotal;
+    if (eligible <= 0) return fail('此優惠碼不適用於購物車內的商品。');
+    if (row.per_user_limit) {
+      const used = await env.DB.prepare(
+        `SELECT COUNT(*) AS c FROM coupon_redemptions
+          WHERE coupon_id = ? AND user_uid = ? AND returned = 0
+          /*coupon-user-count*/`
+      ).bind(row.id, user.uid).first();
+      if ((used?.c ?? 0) >= row.per_user_limit) return fail('你已達此優惠碼的每人使用上限。');
+    }
+    const base = Math.floor(eligible * member.rate);
+    couponDiscount = row.type === 'percent'
+      ? Math.floor(base * row.value / 100)
+      : Math.min(row.value, base);
+    couponDiscount = Math.max(0, Math.min(couponDiscount,
+      subtotal - memberDiscount - 1));
+    coupon = { id: row.id, code: row.code, type: row.type, value: row.value };
+  }
+  const total = Math.max(1, subtotal - memberDiscount - couponDiscount);
+  return { lines, subtotal, member, memberDiscount, coupon, couponDiscount, total, settings };
+}
+
+function quoteView(priced) {
+  return {
+    subtotalTwd: priced.subtotal,
+    memberDiscountTwd: priced.memberDiscount,
+    couponDiscountTwd: priced.couponDiscount,
+    totalTwd: priced.total,
+    member: priced.member,
+    coupon: priced.coupon
+      ? { code: priced.coupon.code, valid: true, message: '優惠碼已套用。' }
+      : null,
+    items: priced.lines.map((l) => ({
+      productId: l.product.id, productName: l.product.name,
+      variantLabel: l.product.variant_label, qty: l.qty,
+      unitPriceTwd: l.product.price_twd, lineTotalTwd: l.lineTotal,
+      fulfillment: isMadeToOrder(l.product) ? 'made_to_order' : 'stock',
+    })),
+  };
+}
+
+// Give a coupon use back (reject / expire / failed payment), once.
+async function returnCouponForOrder(env, orderId, now) {
+  if (!(await hasV11(env, now))) return;
+  const redemption = await env.DB.prepare(
+    'SELECT id, coupon_id, returned FROM coupon_redemptions WHERE order_id = ? /*coupon-redemption*/'
+  ).bind(orderId).first();
+  if (!redemption || redemption.returned) return;
+  const res = await env.DB.prepare(
+    'UPDATE coupon_redemptions SET returned = 1 WHERE id = ? AND returned = 0 /*coupon-return*/'
+  ).bind(redemption.id).run();
+  if ((res.meta?.changes ?? 0) === 1) {
+    await env.DB.prepare(
+      `UPDATE coupons SET used_count = MAX(0, used_count - 1) WHERE id = ?
+       /*coupon-decrement*/`
+    ).bind(redemption.coupon_id).run();
+  }
+}
+
+// Low-stock warning: overview always shows it; notification at most once
+// per product per Taipei day while below threshold, reset when restocked.
+async function checkLowStock(env, productIds, now) {
+  if (!(await hasV11(env, now))) return;
+  try {
+    const settings = await getSettings(env, now);
+    const threshold = Number(settings.lowStockThreshold ?? 5);
+    const today = new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    for (const productId of [...new Set(productIds)]) {
+      const product = await env.DB.prepare(
+        'SELECT id, name, variant_label, active, fulfillment FROM products WHERE id = ?'
+      ).bind(productId).first();
+      if (!product || product.active !== 1 || isMadeToOrder(product)) continue;
+      const notDisabled = await notDisabledSql(env, now);
+      const stock = await env.DB.prepare(
+        `SELECT COUNT(*) AS c FROM inventory_items
+          WHERE product_id = ?
+            AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
+      ).bind(productId, now).first();
+      const available = stock?.c ?? 0;
+      const key = `lowstock_notified:${productId}`;
+      const marker = await env.DB.prepare(
+        'SELECT value FROM settings WHERE key = ? /*setting-get*/').bind(key).first();
+      if (available > threshold) {
+        if (marker) {
+          await env.DB.prepare('DELETE FROM settings WHERE key = ? /*setting-delete*/')
+            .bind(key).run();
+        }
+        continue;
+      }
+      let lastDay = null;
+      try { lastDay = marker ? JSON.parse(marker.value) : null; } catch { lastDay = null; }
+      if (lastDay === today) continue;
+      await setSetting(env, key, today, now);
+      await notifyAdmin(env, '⚠️ RM STUDIO 庫存低量提醒', [
+        `商品：${product.name}・${product.variant_label}`,
+        `可用庫存：${available}（門檻 ${threshold}）`,
+        adminLink(env) ? `後台：${adminLink(env)}` : '',
+      ]);
+    }
+  } catch { /* never break the main flow */ }
 }
 
 // ------------------------------------------------------------------ orders
@@ -535,82 +915,166 @@ async function reserveOneItem(env, productId, orderId, reservedUntil, now) {
 }
 
 async function createOrder(env, body, now, user) {
-  const productId = String(body.productId || '');
-  // Email always comes from the verified Firebase ID token, never the body.
-  const email = user.email;
+  const email = user.email; // always from the verified Firebase ID token
   const contact = String(body.contact || '').trim().slice(0, 200);
   const paymentMethod = String(body.paymentMethod || '');
-  if (!productId) return json({ error: 'missing_product' }, 400);
+  const itemsInput = normalizeItemsInput(body);
+  if (!itemsInput) return json({ error: 'missing_product', message: '購物車是空的或數量不正確。' }, 400);
   if (!validEmail(email)) return json({ error: 'invalid_email' }, 400);
   if (!PAYMENT_METHODS.has(paymentMethod)) return json({ error: 'invalid_payment_method' }, 400);
 
   await expireReservations(env, now);
-
-  const product = await env.DB.prepare(
-    'SELECT id, name, variant_label, price_twd, active, fulfillment FROM products WHERE id = ?'
-  ).bind(productId).first();
-  if (!product || product.active !== 1 || product.price_twd <= 0) {
-    return json({ error: 'product_not_available' }, 404);
+  const v11 = await hasV11(env, now);
+  const totalUnits = itemsInput.reduce((n, i) => n + i.qty, 0);
+  if (!v11 && (itemsInput.length > 1 || totalUnits > 1)) {
+    return migrationRequired('購物車多品項下單');
   }
+
+  const priced = await priceCart(env, user, itemsInput, body.couponCode, now);
+  if (priced.error) return priced.error;
 
   const reserveMinutes = Number(env.RESERVE_MINUTES || DEFAULT_RESERVE_MINUTES);
   const expiresAt = now + reserveMinutes * 60 * 1000;
   const orderId = crypto.randomUUID();
 
-  const madeToOrder = isMadeToOrder(product);
-  // Made-to-order (Disney+): no stock check / reservation — the order is
-  // accepted, and customer service fulfills it after payment confirmation.
-  const itemId = madeToOrder
-    ? null
-    : await reserveOneItem(env, productId, orderId, expiresAt, now);
-  if (!madeToOrder && !itemId) {
-    // Out of stock: no order is created and the buyer is never charged.
-    return json({ error: 'out_of_stock', message: '目前庫存不足，請稍後再試或聯絡客服。' }, 409);
+  // Reserve every stock unit up front; roll all back if any line is short.
+  const reservations = []; // {line, itemId}
+  for (const line of priced.lines) {
+    if (isMadeToOrder(line.product)) continue;
+    for (let i = 0; i < line.qty; i++) {
+      const itemId = await reserveOneItem(env, line.product.id, orderId, expiresAt, now);
+      if (!itemId) {
+        for (const r of reservations) {
+          await env.DB.prepare(
+            `UPDATE inventory_items
+                SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
+              WHERE id = ? AND reserved_order_id = ?`
+          ).bind(r.itemId, orderId).run();
+        }
+        return json({ error: 'out_of_stock',
+          message: `「${line.product.name}・${line.product.variant_label}」庫存不足，尚未付款。請調整數量或稍後再試。` }, 409);
+      }
+      reservations.push({ line, itemId });
+    }
   }
+  const releaseAll = async () => {
+    for (const r of reservations) {
+      await env.DB.prepare(
+        `UPDATE inventory_items
+            SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
+          WHERE id = ? AND reserved_order_id = ?`
+      ).bind(r.itemId, orderId).run();
+    }
+  };
 
-  const feeTwd = 0; // 銀行匯款 / Apple 點數: no extra fee charged to buyer
+  const firstProduct = priced.lines[0].product;
   const order = {
     id: orderId,
-    product_id: productId,
+    product_id: firstProduct.id,
     email,
     contact,
     payment_method: paymentMethod,
-    amount_twd: product.price_twd,
-    fee_twd: feeTwd,
-    total_twd: product.price_twd + feeTwd,
+    amount_twd: priced.subtotal,
+    fee_twd: 0,
+    total_twd: priced.total,
     status: 'pending',
     user_uid: user.uid,
     merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
     created_at: now,
     expires_at: expiresAt,
   };
-
   const orderToken = randomTokenHex(24);
   order.order_token_hash = await sha256Hex(orderToken);
   try {
-    await env.DB.prepare(
-      `INSERT INTO orders
-         (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
-          total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-          user_uid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
-      order.amount_twd, order.fee_twd, order.total_twd, order.status,
-      order.merchant_order_no, order.created_at, order.expires_at,
-      order.order_token_hash, order.user_uid).run();
+    if (v11) {
+      await env.DB.prepare(
+        `INSERT INTO orders
+           (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
+            total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
+            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         /*order-insert-v11*/`
+      ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
+        order.amount_twd, order.fee_twd, order.total_twd, order.status,
+        order.merchant_order_no, order.created_at, order.expires_at,
+        order.order_token_hash, order.user_uid, priced.subtotal,
+        priced.memberDiscount, priced.couponDiscount,
+        priced.coupon ? priced.coupon.code : null).run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO orders
+           (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
+            total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
+            user_uid)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
+        order.amount_twd, order.fee_twd, order.total_twd, order.status,
+        order.merchant_order_no, order.created_at, order.expires_at,
+        order.order_token_hash, order.user_uid).run();
+    }
   } catch (err) {
-    // Roll the reservation back so the item is sellable again.
-    if (itemId) await env.DB.prepare(
-      `UPDATE inventory_items
-          SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
-        WHERE id = ? AND reserved_order_id = ?`
-    ).bind(itemId, orderId).run();
+    await releaseAll();
     throw err;
   }
 
-  // Semi-automatic: buyer pays by 銀行匯款 / Apple 點數, submits proof, and an
-  // admin confirms receipt before the system auto-delivers. Account details
-  // come from env vars; placeholders only until Chang fills them in.
+  // One order_items row per unit (cart delivery is per unit).
+  const orderItems = [];
+  if (v11) {
+    const reservedByProduct = new Map();
+    for (const r of reservations) {
+      if (!reservedByProduct.has(r.line.product.id)) reservedByProduct.set(r.line.product.id, []);
+      reservedByProduct.get(r.line.product.id).push(r.itemId);
+    }
+    for (const line of priced.lines) {
+      for (let i = 0; i < line.qty; i++) {
+        const madeToOrder = isMadeToOrder(line.product);
+        const item = {
+          id: crypto.randomUUID(), order_id: orderId, product_id: line.product.id,
+          qty: 1, unit_price_twd: line.product.price_twd,
+          fulfillment: madeToOrder ? 'made_to_order' : 'stock',
+          status: madeToOrder ? 'pending' : 'reserved',
+          inventory_item_id: madeToOrder
+            ? null : (reservedByProduct.get(line.product.id) || []).shift() || null,
+          created_at: now,
+        };
+        await env.DB.prepare(
+          `INSERT INTO order_items
+             (id, order_id, product_id, qty, unit_price_twd, fulfillment, status,
+              inventory_item_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) /*order-item-insert*/`
+        ).bind(item.id, item.order_id, item.product_id, item.qty, item.unit_price_twd,
+          item.fulfillment, item.status, item.inventory_item_id, item.created_at).run();
+        orderItems.push(item);
+      }
+    }
+  }
+
+  // Coupon: atomic total-use claim; per-user limit was checked in pricing.
+  if (priced.coupon) {
+    const claim = await env.DB.prepare(
+      `UPDATE coupons SET used_count = used_count + 1
+        WHERE id = ? AND active = 1
+          AND (max_uses IS NULL OR used_count < max_uses)
+        /*coupon-claim*/`
+    ).bind(priced.coupon.id).run();
+    if ((claim.meta?.changes ?? 0) !== 1) {
+      await releaseAll();
+      await env.DB.prepare('DELETE FROM order_items WHERE order_id = ? /*order-items-delete*/')
+        .bind(orderId).run();
+      await env.DB.prepare('DELETE FROM orders WHERE id = ? /*order-delete*/')
+        .bind(orderId).run();
+      return json({ error: 'coupon_invalid', message: '優惠碼已達使用上限，請移除後再下單。' }, 409);
+    }
+    await env.DB.prepare(
+      `INSERT INTO coupon_redemptions
+         (id, coupon_id, order_id, user_uid, email, returned, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?) /*coupon-redeem*/`
+    ).bind(crypto.randomUUID(), priced.coupon.id, orderId, user.uid, email, now).run();
+  }
+
+  const anyMadeToOrder = priced.lines.some((l) => isMadeToOrder(l.product));
+  const itemsText = priced.lines
+    .map((l) => `${l.product.name}・${l.product.variant_label} ×${l.qty}`).join('、');
   const payment = {
     mode: 'manual',
     method: paymentMethod,
@@ -620,29 +1084,41 @@ async function createOrder(env, body, now, user) {
     nextStep: (paymentMethod === 'bank'
       ? '匯款金額須與訂單金額完全一致，備註請填訂單編號；匯款後回訂單頁填寫匯款人姓名、末五碼、金額與時間，並上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。本店不接受代收代付／第三方匯款，金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。'
       : '請回訂單頁逐張手打 Apple 點數序號與面額，並上傳每張清楚顯示序號的照片（避免打錯），面額合計須達訂單金額。')
-      + (madeToOrder
+      + (anyMadeToOrder
         ? '付款確認後由客服處理交付，請稍候客服通知（非即時交付），可至訂單查詢頁查看狀態。'
         : '客服確認收款後系統自動發號。'),
-    // Bank details are revealed ONLY here, after an order exists, and via the
-    // order-token-protected instructions endpoint — never on public pages.
     orderToken,
   };
+
+  await notifyAdmin(env, '🛒 RM STUDIO 新訂單', orderNotifyLines(env, order, itemsText));
+  await checkLowStock(env, priced.lines.map((l) => l.product.id), now);
 
   return json({
     order: {
       id: order.id,
-      productId,
-      productName: product.name,
-      variantLabel: product.variant_label,
+      productId: firstProduct.id,
+      productName: firstProduct.name,
+      variantLabel: firstProduct.variant_label,
       email,
       paymentMethod,
-      amountTwd: order.amount_twd,
-      feeTwd: order.fee_twd,
+      amountTwd: priced.subtotal,
+      subtotalTwd: priced.subtotal,
+      memberDiscountTwd: priced.memberDiscount,
+      couponDiscountTwd: priced.couponDiscount,
+      couponCode: priced.coupon ? priced.coupon.code : null,
+      feeTwd: 0,
       totalTwd: order.total_twd,
       status: order.status,
       merchantOrderNo: order.merchant_order_no,
-      fulfillment: madeToOrder ? 'made_to_order' : 'stock',
+      fulfillment: anyMadeToOrder && priced.lines.length === 1 ? 'made_to_order' : 'stock',
       expiresAt,
+      items: priced.lines.map((l) => ({
+        productId: l.product.id, productName: l.product.name,
+        variantLabel: l.product.variant_label, qty: l.qty,
+        unitPriceTwd: l.product.price_twd,
+        fulfillment: isMadeToOrder(l.product) ? 'made_to_order' : 'stock',
+        status: isMadeToOrder(l.product) ? 'pending' : 'reserved',
+      })),
     },
     payment,
   }, 201);
@@ -650,7 +1126,24 @@ async function createOrder(env, body, now, user) {
 
 // --------------------------------------------------------- payment webhook
 
-async function claimItemForOrder(env, order, now) {
+async function claimItemForOrder(env, order, now, orderItem = null) {
+  // Cart unit: claim exactly the item reserved for this unit when known.
+  if (orderItem?.inventory_item_id) {
+    const res = await env.DB.prepare(
+      `UPDATE inventory_items
+          SET status = 'delivered', delivered_order_id = ?
+        WHERE id = ? AND status = 'reserved' AND reserved_order_id = ?`
+    ).bind(order.id, orderItem.inventory_item_id, order.id).run();
+    if ((res.meta?.changes ?? 0) === 1) return orderItem.inventory_item_id;
+    // Reservation was lost (expired & retaken): fall through to any stock,
+    // but never steal another unit's reservation of the same order.
+    const still = await env.DB.prepare(
+      'SELECT id, status, reserved_order_id FROM inventory_items WHERE id = ? /*inv-by-id*/'
+    ).bind(orderItem.inventory_item_id).first();
+    if (still && still.status === 'reserved' && still.reserved_order_id === order.id) {
+      return null;
+    }
+  }
   // 1) The item reserved for this order (even if the reservation clock ran
   //    out while the buyer was paying, as long as nobody else took it).
   const reserved = await env.DB.prepare(
@@ -668,12 +1161,13 @@ async function claimItemForOrder(env, order, now) {
   // 2) Fallback: claim any available / expired-reservation item atomically.
   const notDisabled = await notDisabledSql(env, now);
   for (let attempt = 0; attempt < 3; attempt++) {
+    const productId = orderItem?.product_id || order.product_id;
     const candidate = await env.DB.prepare(
       `SELECT id FROM inventory_items
         WHERE product_id = ?
           AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}
         ORDER BY created_at ASC LIMIT 1`
-    ).bind(order.product_id, now).first();
+    ).bind(productId, now).first();
     if (!candidate) return null;
     const res = await env.DB.prepare(
       `UPDATE inventory_items
@@ -715,6 +1209,7 @@ async function handleNewebPayNotify(env, request, now) {
     if (order.status === 'pending') {
       await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?")
         .bind('failed', order.id).run();
+      await returnCouponForOrder(env, order.id, now);
     }
     return json({ ok: true, status: data.Status });
   }
@@ -736,74 +1231,181 @@ async function handleNewebPayNotify(env, request, now) {
 // the one-time delivery token. Shared by admin 確認收款 and the dormant
 // NewebPay webhook. Idempotent: an already-delivered order never delivers
 // a second item.
-export async function deliverPaidOrder(env, order, now) {
-  if (order.status === 'delivered') return { duplicate: true };
-  if (order.status === 'paid_out_of_stock') return { duplicate: true, outOfStock: true };
-
-  // Made-to-order (Disney+): payment confirmed -> 客服處理中 (internal
-  // status 'procuring'). No inventory is claimed; customer service later
-  // pastes the per-order payload via /fulfill, which creates the delivery.
-  const product = await env.DB.prepare(
-    'SELECT id, fulfillment FROM products WHERE id = ?'
-  ).bind(order.product_id).first();
-  if (isMadeToOrder(product || order)) {
-    if (order.status === 'procuring') return { duplicate: true, procuring: true };
-    await env.DB.prepare(
-      "UPDATE orders SET status = 'procuring', paid_at = ? WHERE id = ?"
-    ).bind(now, order.id).run();
-    return { procuring: true };
-  }
-
-  const itemId = await claimItemForOrder(env, order, now);
-  if (!itemId) {
-    // Paid but nothing to deliver: flag for manual handling / refund.
-    // TODO before go-live: alert Chang (email/Telegram) on this branch.
-    await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?")
-      .bind('paid_out_of_stock', order.id).run();
-    return { outOfStock: true };
-  }
-  return createDelivery(env, order, now, { inventoryItemId: itemId });
+async function loadOrderItems(env, orderId, now = Date.now()) {
+  if (!(await hasV11(env, now))) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT oi.id, oi.order_id, oi.product_id, oi.qty, oi.unit_price_twd,
+            oi.fulfillment, oi.status, oi.inventory_item_id, oi.delivery_id,
+            oi.created_at, p.name AS product_name, p.variant_label AS variant_label
+       FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+      WHERE oi.order_id = ? ORDER BY oi.created_at ASC, oi.id ASC
+      /*order-items*/`
+  ).bind(orderId).all();
+  return results;
 }
 
-// Create the one-time delivery token row and mark the order delivered.
-// Stock orders reference the claimed inventory item; made-to-order orders
-// carry their own encrypted payload in the deliveries row.
-export async function createDelivery(env, order, now, { inventoryItemId = null, payloadText = null } = {}) {
+// Aggregate order status from its units (cart): all delivered -> delivered;
+// any客服處理中 -> procuring; any paid-but-no-stock -> paid_out_of_stock.
+async function refreshOrderStatus(env, order, now) {
+  const items = await loadOrderItems(env, order.id, now);
+  if (!items.length) return order.status;
+  let status;
+  if (items.every((i) => i.status === 'delivered')) status = 'delivered';
+  else if (items.some((i) => i.status === 'paid_out_of_stock')) status = 'paid_out_of_stock';
+  else if (items.some((i) => i.status === 'procuring')) status = 'procuring';
+  else status = 'paid';
+  await env.DB.prepare(
+    'UPDATE orders SET status = ?, paid_at = COALESCE(paid_at, ?) WHERE id = ? /*order-status-refresh*/'
+  ).bind(status, now, order.id).run();
+  order.status = status;
+  return status;
+}
+
+// Confirm payment: deliver every stock unit, move made-to-order units to
+// 客服處理中. Idempotent per unit — re-confirming never delivers twice.
+export async function deliverPaidOrder(env, order, now) {
+  if (order.status === 'delivered') return { duplicate: true };
+  const items = await loadOrderItems(env, order.id, now);
+
+  if (!items.length) {
+    // Legacy single-item order.
+    if (order.status === 'paid_out_of_stock') return { duplicate: true, outOfStock: true };
+    const product = await env.DB.prepare(
+      'SELECT id, fulfillment FROM products WHERE id = ?'
+    ).bind(order.product_id).first();
+    if (isMadeToOrder(product || order)) {
+      if (order.status === 'procuring') return { duplicate: true, procuring: true };
+      await env.DB.prepare(
+        "UPDATE orders SET status = 'procuring', paid_at = ? WHERE id = ?"
+      ).bind(now, order.id).run();
+      return { procuring: true };
+    }
+    const itemId = await claimItemForOrder(env, order, now);
+    if (!itemId) {
+      await env.DB.prepare("UPDATE orders SET status = ? WHERE id = ?")
+        .bind('paid_out_of_stock', order.id).run();
+      await notifyAdmin(env, '⚠️ RM STUDIO 已付款但缺貨',
+        orderNotifyLines(env, { ...order, status: 'paid_out_of_stock' }));
+      return { outOfStock: true };
+    }
+    const delivery = await createDelivery(env, order, now, { inventoryItemId: itemId });
+    if (delivery.delivered) {
+      await env.DB.prepare(
+        `UPDATE orders SET status = 'delivered',
+           paid_at = COALESCE(paid_at, ?), delivery_token_hash = ?
+          WHERE id = ?`
+      ).bind(now, delivery.tokenHash, order.id).run();
+    }
+    await checkLowStock(env, [order.product_id], now);
+    return delivery;
+  }
+
+  let deliveredCount = 0;
+  let procuring = false;
+  let outOfStock = false;
+  let changed = false;
+  for (const item of items) {
+    if (item.status === 'delivered') { deliveredCount++; continue; }
+    if (item.fulfillment === 'made_to_order') {
+      if (item.status !== 'procuring') {
+        changed = true;
+        await env.DB.prepare(
+          "UPDATE order_items SET status = 'procuring' WHERE id = ? /*order-item-status*/"
+        ).bind(item.id).run();
+      }
+      procuring = true;
+      continue;
+    }
+    const inventoryItemId = await claimItemForOrder(env, order, now, item);
+    if (!inventoryItemId) {
+      if (item.status !== 'paid_out_of_stock') changed = true;
+      await env.DB.prepare(
+        "UPDATE order_items SET status = 'paid_out_of_stock' WHERE id = ? /*order-item-status*/"
+      ).bind(item.id).run();
+      outOfStock = true;
+      continue;
+    }
+    changed = true;
+    const delivery = await createDelivery(env, order, now,
+      { inventoryItemId, orderItemId: item.id });
+    if (delivery.delivered || delivery.duplicate) {
+      await env.DB.prepare(
+        `UPDATE order_items SET status = 'delivered', delivery_id = ?
+          WHERE id = ? /*order-item-delivered*/`
+      ).bind(delivery.deliveryId || item.delivery_id || null, item.id).run();
+      deliveredCount++;
+    }
+  }
+  await env.DB.prepare(
+    'UPDATE orders SET paid_at = COALESCE(paid_at, ?) WHERE id = ? /*order-paid-at*/'
+  ).bind(now, order.id).run();
+  const status = await refreshOrderStatus(env, order, now);
+  if (outOfStock) {
+    await notifyAdmin(env, '⚠️ RM STUDIO 已付款但缺貨',
+      orderNotifyLines(env, { ...order, status }));
+  }
+  await checkLowStock(env, items.map((i) => i.product_id), now);
+  return {
+    delivered: status === 'delivered',
+    procuring, outOfStock, deliveredCount, status,
+    duplicate: !changed,
+  };
+}
+
+// Create one one-time delivery link (per unit for cart orders) and email
+// the buyer the claim link only — credentials are never emailed.
+export async function createDelivery(env, order, now,
+  { inventoryItemId = null, payloadText = null, orderItemId = null } = {}) {
   const token = randomTokenHex(32);
   const tokenHash = await sha256Hex(token);
   const tokenCipher = await encryptText(env, token);
   const payloadCipher = payloadText === null ? null : await encryptText(env, payloadText);
+  const deliveryId = crypto.randomUUID();
+  const v11 = await hasV11(env, now);
   try {
-    await env.DB.prepare(
-      `INSERT INTO deliveries
-         (id, order_id, inventory_item_id, payload_enc, payload_iv,
-          token_hash, token_enc, token_iv, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(crypto.randomUUID(), order.id, inventoryItemId,
-      payloadCipher?.enc ?? null, payloadCipher?.iv ?? null,
-      tokenHash, tokenCipher.enc, tokenCipher.iv, now).run();
+    if (v11) {
+      await env.DB.prepare(
+        `INSERT INTO deliveries
+           (id, order_id, order_item_id, inventory_item_id, payload_enc, payload_iv,
+            token_hash, token_enc, token_iv, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) /*delivery-insert-v11*/`
+      ).bind(deliveryId, order.id, orderItemId, inventoryItemId,
+        payloadCipher?.enc ?? null, payloadCipher?.iv ?? null,
+        tokenHash, tokenCipher.enc, tokenCipher.iv, now).run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO deliveries
+           (id, order_id, inventory_item_id, payload_enc, payload_iv,
+            token_hash, token_enc, token_iv, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(deliveryId, order.id, inventoryItemId,
+        payloadCipher?.enc ?? null, payloadCipher?.iv ?? null,
+        tokenHash, tokenCipher.enc, tokenCipher.iv, now).run();
+    }
   } catch {
-    // UNIQUE(order_id) / UNIQUE(inventory_item_id): a concurrent duplicate
-    // confirmation already delivered. Treat as duplicate, do not deliver twice.
     return { duplicate: true };
   }
 
   await env.DB.prepare(
-    `UPDATE orders
-        SET status = 'delivered', paid_at = COALESCE(paid_at, ?), delivery_token_hash = ?
-      WHERE id = ?`
-  ).bind(now, tokenHash, order.id).run();
-
-  // Proof images are kept only for payment verification: delete 30 days
-  // after delivery (scheduled cleanup removes R2 object + metadata).
-  await env.DB.prepare(
     'UPDATE proof_uploads SET delete_after = ? WHERE order_id = ?'
   ).bind(now + PROOF_RETENTION_MS, order.id).run();
 
-  // TODO before go-live: email the buyer the delivery link
-  // (STORE_URL + '/#/delivery?token=' + token). The order-status page can
-  // also retrieve it with order id + email, so delivery works without email.
-  return { delivered: true };
+  if (env.RESEND_API_KEY && order.email) {
+    const store = (env.STORE_URL || '').replace(/\/?$/, '/');
+    const claimLink = store ? `${store}#/delivery?token=${token}` : '';
+    const statusLink = store
+      ? `${store}#/order-status?orderId=${encodeURIComponent(order.id)}` : '';
+    await sendEmail(env, order.email,
+      `RM STUDIO 訂單 ${order.merchant_order_no} 已交付`,
+      [
+        '你好，你的訂單已交付完成。',
+        `訂單編號：${order.merchant_order_no}`,
+        claimLink ? `領取連結（只能開啟一次，請妥善保存）：${claimLink}` : '',
+        statusLink ? `訂單查詢：${statusLink}` : '',
+        '如有問題請私訊客服 Facebook。',
+      ].filter(Boolean).join('\n'));
+  }
+  return { delivered: true, deliveryId, tokenHash };
 }
 
 // --------------------------------------------------- proof images (KV/R2)
@@ -1074,6 +1676,8 @@ async function handlePaymentProof(env, orderId, body, now) {
     `UPDATE inventory_items SET reserved_until = ?
       WHERE reserved_order_id = ? AND status = 'reserved'`
   ).bind(holdUntil, order.id).run();
+  await notifyAdmin(env, '💳 RM STUDIO 付款證明待確認',
+    orderNotifyLines(env, { ...order, status: 'awaiting_confirmation' }));
   return json({ ok: true, status: 'awaiting_confirmation' });
 }
 
@@ -1147,19 +1751,18 @@ async function handleOrderStatus(env, orderId, email) {
     fulfillment: isMadeToOrder(product || order) ? 'made_to_order' : 'stock',
     status: order.status,
     totalTwd: order.total_twd,
+    subtotalTwd: order.subtotal_twd ?? order.amount_twd ?? order.total_twd,
+    memberDiscountTwd: order.member_discount_twd ?? 0,
+    couponDiscountTwd: order.coupon_discount_twd ?? 0,
+    couponCode: order.coupon_code ?? null,
+    merchantOrderNo: order.merchant_order_no || null,
     paymentMethod: order.payment_method,
     expiresAt: order.expires_at,
   };
-  if (order.status === 'delivered') {
-    const delivery = await env.DB.prepare(
-      'SELECT token_enc, token_iv, viewed_at FROM deliveries WHERE order_id = ?'
-    ).bind(order.id).first();
-    if (delivery && !delivery.viewed_at) {
-      out.deliveryToken = await decryptText(env, delivery.token_enc, delivery.token_iv);
-    } else if (delivery) {
-      out.deliveryViewed = true;
-    }
-  }
+  out.items = await orderItemsView(env, order);
+  const firstToken = out.items.find((i) => i.deliveryToken);
+  if (firstToken) out.deliveryToken = firstToken.deliveryToken;
+  else if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
   return json({ order: out });
 }
 
@@ -1271,14 +1874,19 @@ async function handleAdminStats(env, now) {
     else if (s[row.status] !== undefined) s[row.status]++;
   }
   const { results: products } = await env.DB.prepare(
-    'SELECT id, name, variant_label, fulfillment FROM products ORDER BY sort ASC /*stats-products*/'
+    'SELECT id, name, variant_label, fulfillment, active FROM products ORDER BY sort ASC /*stats-products*/'
   ).all();
+  const settings = await getSettings(env, now);
+  stats.lowStockThreshold = Number(settings.lowStockThreshold ?? 5);
   stats.stock = products
-    .filter((p) => !isMadeToOrder(p))
+    .filter((p) => !isMadeToOrder(p) && p.active !== 0)
     .map((p) => ({
       productId: p.id, name: p.name, variantLabel: p.variant_label,
       ...(stock[p.id] || { available: 0, reserved: 0, delivered: 0, disabled: 0, problem: 0, total: 0 }),
     }));
+  stats.lowStock = stats.stock
+    .filter((entry) => entry.available <= stats.lowStockThreshold)
+    .map((entry) => ({ ...entry, threshold: stats.lowStockThreshold }));
   stats.generatedAt = now;
   return json({ stats });
 }
@@ -1525,6 +2133,7 @@ async function deleteInventoryItem(env, id, now) {
   }
   await env.DB.prepare('DELETE FROM inventory_items WHERE id = ? /*inv-delete*/')
     .bind(id).run();
+  await checkLowStock(env, [row.product_id], now);
   return { status: 200, body: { ok: true, deleted: id } };
 }
 
@@ -1539,6 +2148,288 @@ async function handleAdmin(env, request, path, now) {
   }
   if (!(await adminIdentity(env, request, now))) {
     return json({ error: 'unauthorized' }, 401);
+  }
+
+
+  // ------------------------------------------------ 商品管理
+  if (path === '/api/admin/products' && request.method === 'GET') {
+    const v11 = await hasV11(env, now);
+    const { results } = await env.DB.prepare(
+      `SELECT id, name, variant_label, price_twd, active, sort, fulfillment
+         ${v11 ? ', description' : ", '' AS description"}
+         FROM products ORDER BY sort ASC, id ASC /*admin-products*/`
+    ).all();
+    const products = [];
+    for (const prod of results) {
+      const notDisabled = await notDisabledSql(env, now);
+      const stock = await env.DB.prepare(
+        `SELECT COUNT(*) AS c FROM inventory_items
+          WHERE product_id = ?
+            AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
+      ).bind(prod.id, now).first();
+      products.push({ ...prod, description: prod.description || '',
+        stockAvailable: isMadeToOrder(prod) ? null : (stock?.c ?? 0) });
+    }
+    return json({ products });
+  }
+  const productBody = (body, existing = {}) => {
+    const name = body.name !== undefined ? String(body.name).trim().slice(0, 100) : existing.name;
+    const variantLabel = body.variantLabel !== undefined
+      ? String(body.variantLabel).trim().slice(0, 60) : (existing.variant_label || '');
+    const priceTwd = body.priceTwd !== undefined
+      ? Math.floor(Number(body.priceTwd)) : existing.price_twd;
+    const description = body.description !== undefined
+      ? String(body.description).slice(0, 1000) : (existing.description || '');
+    const fulfillment = body.fulfillment !== undefined
+      ? String(body.fulfillment) : (existing.fulfillment || 'stock');
+    const active = body.active !== undefined ? (body.active ? 1 : 0) : (existing.active ?? 1);
+    const sort = body.sort !== undefined ? Math.floor(Number(body.sort)) : (existing.sort ?? 100);
+    if (!name) return { error: '商品名稱不可空白。' };
+    if (!Number.isFinite(priceTwd) || priceTwd < 0 || priceTwd > 1000000) {
+      return { error: '價格須為 0 以上的整數。' };
+    }
+    if (active && priceTwd <= 0) return { error: '上架商品價格須大於 0。' };
+    if (!['stock', 'made_to_order'].includes(fulfillment)) return { error: '交付類型不正確。' };
+    if (!Number.isFinite(sort)) return { error: '排序須為數字。' };
+    return { name, variantLabel, priceTwd, description, fulfillment, active, sort };
+  };
+  if (path === '/api/admin/products' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const v = productBody(body);
+    if (v.error) return json({ error: 'invalid_product', message: v.error }, 400);
+    let id = String(body.id || '').trim().toLowerCase();
+    if (id && !/^[a-z0-9][a-z0-9-]{1,49}$/.test(id)) {
+      return json({ error: 'invalid_product_id', message: '商品 ID 只能用小寫英文、數字與連字號。' }, 400);
+    }
+    if (!id) id = `p-${randomTokenHex(4)}`;
+    const existing = await env.DB.prepare(
+      'SELECT id FROM products WHERE id = ?').bind(id).first();
+    if (existing) return json({ error: 'product_exists', message: '商品 ID 已存在。' }, 409);
+    const v11 = await hasV11(env, now);
+    if (v11) {
+      await env.DB.prepare(
+        `INSERT INTO products (id, name, variant_label, price_twd, active, sort, fulfillment, description)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) /*product-insert*/`
+      ).bind(id, v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment, v.description).run();
+    } else {
+      await env.DB.prepare(
+        `INSERT INTO products (id, name, variant_label, price_twd, active, sort, fulfillment)
+         VALUES (?, ?, ?, ?, ?, ?, ?) /*product-insert-legacy*/`
+      ).bind(id, v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment).run();
+    }
+    return json({ ok: true, product: { id, ...v } }, 201);
+  }
+  const adminProductMatch = path.match(/^\/api\/admin\/products\/([^/]+)$/);
+  if (adminProductMatch && ['PATCH', 'DELETE'].includes(request.method)) {
+    const id = decodeURIComponent(adminProductMatch[1]);
+    const existing = await env.DB.prepare(
+      'SELECT * FROM products WHERE id = ?').bind(id).first();
+    if (!existing) return json({ error: 'product_not_found' }, 404);
+    if (request.method === 'DELETE') {
+      const refs = await env.DB.prepare(
+        `SELECT (SELECT COUNT(*) FROM orders WHERE product_id = ?) AS orders,
+                (SELECT COUNT(*) FROM inventory_items WHERE product_id = ?) AS inventory
+         /*product-refs*/`
+      ).bind(id, id).first();
+      let itemRefs = 0;
+      if (await hasV11(env, now)) {
+        const r = await env.DB.prepare(
+          'SELECT COUNT(*) AS c FROM order_items WHERE product_id = ? /*product-item-refs*/'
+        ).bind(id).first();
+        itemRefs = r?.c ?? 0;
+      }
+      if ((refs?.orders ?? 0) > 0 || (refs?.inventory ?? 0) > 0 || itemRefs > 0) {
+        return json({ error: 'product_in_use',
+          message: '此商品已有訂單或庫存，只能下架、不能刪除。' }, 409);
+      }
+      await env.DB.prepare('DELETE FROM products WHERE id = ? /*product-delete*/')
+        .bind(id).run();
+      return json({ ok: true, deleted: id });
+    }
+    const body = await request.json().catch(() => ({}));
+    const v = productBody(body, existing);
+    if (v.error) return json({ error: 'invalid_product', message: v.error }, 400);
+    if (v.fulfillment !== existing.fulfillment) {
+      const inv = await env.DB.prepare(
+        'SELECT COUNT(*) AS c FROM inventory_items WHERE product_id = ? /*product-inv-count*/'
+      ).bind(id).first();
+      if ((inv?.c ?? 0) > 0) {
+        return json({ error: 'fulfillment_locked',
+          message: '已有庫存的商品不能改交付類型。' }, 409);
+      }
+    }
+    const v11 = await hasV11(env, now);
+    if (v11) {
+      await env.DB.prepare(
+        `UPDATE products SET name = ?, variant_label = ?, price_twd = ?, active = ?,
+           sort = ?, fulfillment = ?, description = ? WHERE id = ? /*product-update*/`
+      ).bind(v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment, v.description, id).run();
+    } else {
+      await env.DB.prepare(
+        `UPDATE products SET name = ?, variant_label = ?, price_twd = ?, active = ?,
+           sort = ?, fulfillment = ? WHERE id = ? /*product-update-legacy*/`
+      ).bind(v.name, v.variantLabel, v.priceTwd, v.active, v.sort, v.fulfillment, id).run();
+    }
+    return json({ ok: true, product: { id, ...v } });
+  }
+
+  // ------------------------------------------------ 優惠碼管理
+  if (path.startsWith('/api/admin/coupons') && !(await hasV11(env, now))) {
+    return migrationRequired('優惠碼');
+  }
+  const couponView = (row) => ({
+    id: row.id, code: row.code, type: row.type, value: row.value,
+    minSpendTwd: row.min_spend_twd || 0,
+    maxUses: row.max_uses ?? null, perUserLimit: row.per_user_limit ?? null,
+    usedCount: row.used_count || 0,
+    productIds: (() => { try { return JSON.parse(row.product_ids || '[]'); } catch { return []; } })(),
+    active: row.active === 1, expiresAt: row.expires_at ?? null,
+    createdAt: row.created_at,
+  });
+  const couponBody = (body, existing = null) => {
+    const code = body.code !== undefined
+      ? String(body.code).trim().toUpperCase().slice(0, 40) : existing?.code;
+    const type = body.type !== undefined ? String(body.type) : existing?.type;
+    const value = body.value !== undefined ? Math.floor(Number(body.value)) : existing?.value;
+    const minSpendTwd = body.minSpendTwd !== undefined
+      ? Math.floor(Number(body.minSpendTwd)) : (existing?.min_spend_twd || 0);
+    const maxUses = body.maxUses !== undefined
+      ? (body.maxUses === null || body.maxUses === '' ? null : Math.floor(Number(body.maxUses)))
+      : (existing?.max_uses ?? null);
+    const perUserLimit = body.perUserLimit !== undefined
+      ? (body.perUserLimit === null || body.perUserLimit === '' ? null : Math.floor(Number(body.perUserLimit)))
+      : (existing?.per_user_limit ?? null);
+    const productIds = body.productIds !== undefined
+      ? (Array.isArray(body.productIds) ? body.productIds.map(String) : null)
+      : (() => { try { return JSON.parse(existing?.product_ids || '[]'); } catch { return []; } })();
+    const active = body.active !== undefined ? (body.active ? 1 : 0) : (existing?.active ?? 1);
+    const expiresAt = body.expiresAt !== undefined
+      ? (body.expiresAt === null || body.expiresAt === '' ? null
+        : (Number.isFinite(Number(body.expiresAt)) && String(body.expiresAt).trim() !== ''
+          && !String(body.expiresAt).includes('T')
+          ? Number(body.expiresAt) : Date.parse(body.expiresAt)))
+      : (existing?.expires_at ?? null);
+    if (!code || !/^[A-Z0-9_-]+$/.test(code)) return { error: '優惠碼只能用英文、數字、- 與 _。' };
+    if (!['fixed', 'percent'].includes(type)) return { error: '折扣類型須為固定金額或百分比。' };
+    if (!Number.isFinite(value) || value <= 0) return { error: '折扣值須大於 0。' };
+    if (type === 'percent' && value > 90) return { error: '百分比折扣上限 90%。' };
+    if (!Number.isFinite(minSpendTwd) || minSpendTwd < 0) return { error: '最低消費不正確。' };
+    if (maxUses !== null && (!Number.isFinite(maxUses) || maxUses < 1)) return { error: '總使用上限不正確。' };
+    if (perUserLimit !== null && (!Number.isFinite(perUserLimit) || perUserLimit < 1)) {
+      return { error: '每人上限不正確。' };
+    }
+    if (!productIds) return { error: '適用商品格式不正確。' };
+    if (expiresAt !== null && !Number.isFinite(expiresAt)) return { error: '到期日不正確。' };
+    return { code, type, value, minSpendTwd, maxUses, perUserLimit, productIds, active, expiresAt };
+  };
+  if (path === '/api/admin/coupons' && request.method === 'GET') {
+    const { results } = await env.DB.prepare(
+      'SELECT * FROM coupons ORDER BY created_at DESC /*coupons*/').all();
+    return json({ coupons: results.map(couponView) });
+  }
+  if (path === '/api/admin/coupons' && request.method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const v = couponBody(body);
+    if (v.error) return json({ error: 'invalid_coupon', message: v.error }, 400);
+    const dupe = await env.DB.prepare(
+      'SELECT id FROM coupons WHERE code = ? /*coupon-by-code*/').bind(v.code).first();
+    if (dupe) return json({ error: 'coupon_exists', message: '優惠碼已存在。' }, 409);
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO coupons
+         (id, code, type, value, min_spend_twd, max_uses, per_user_limit,
+          used_count, product_ids, active, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) /*coupon-insert*/`
+    ).bind(id, v.code, v.type, v.value, v.minSpendTwd, v.maxUses, v.perUserLimit,
+      JSON.stringify(v.productIds), v.active, v.expiresAt, now).run();
+    const row = await env.DB.prepare(
+      'SELECT * FROM coupons WHERE id = ? /*coupon-one*/').bind(id).first();
+    return json({ ok: true, coupon: couponView(row) }, 201);
+  }
+  const adminCouponMatch = path.match(/^\/api\/admin\/coupons\/([^/]+)$/);
+  if (adminCouponMatch && ['PATCH', 'DELETE'].includes(request.method)) {
+    const id = decodeURIComponent(adminCouponMatch[1]);
+    const existing = await env.DB.prepare(
+      'SELECT * FROM coupons WHERE id = ? /*coupon-one*/').bind(id).first();
+    if (!existing) return json({ error: 'coupon_not_found' }, 404);
+    if (request.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM coupons WHERE id = ? /*coupon-delete*/')
+        .bind(id).run();
+      return json({ ok: true, deleted: id });
+    }
+    const body = await request.json().catch(() => ({}));
+    const v = couponBody(body, existing);
+    if (v.error) return json({ error: 'invalid_coupon', message: v.error }, 400);
+    if (v.code !== existing.code) {
+      const dupe = await env.DB.prepare(
+        'SELECT id FROM coupons WHERE code = ? /*coupon-by-code*/').bind(v.code).first();
+      if (dupe) return json({ error: 'coupon_exists', message: '優惠碼已存在。' }, 409);
+    }
+    await env.DB.prepare(
+      `UPDATE coupons SET code = ?, type = ?, value = ?, min_spend_twd = ?,
+         max_uses = ?, per_user_limit = ?, product_ids = ?, active = ?, expires_at = ?
+        WHERE id = ? /*coupon-update*/`
+    ).bind(v.code, v.type, v.value, v.minSpendTwd, v.maxUses, v.perUserLimit,
+      JSON.stringify(v.productIds), v.active, v.expiresAt, id).run();
+    const row = await env.DB.prepare(
+      'SELECT * FROM coupons WHERE id = ? /*coupon-one*/').bind(id).first();
+    return json({ ok: true, coupon: couponView(row) });
+  }
+
+  // ------------------------------------------------ 商店設定
+  if (path === '/api/admin/settings' && request.method === 'GET') {
+    return json({ settings: await getSettings(env, now) });
+  }
+  if (path === '/api/admin/settings' && request.method === 'PUT') {
+    if (!(await hasV11(env, now))) return migrationRequired('商店設定');
+    const rawBody = await request.json().catch(() => ({}));
+    const body = rawBody.settings && typeof rawBody.settings === 'object'
+      ? rawBody.settings : rawBody;
+    const current = await getSettings(env, now);
+    const next = { ...current };
+    if (body.announcement !== undefined) {
+      const a = body.announcement || {};
+      const url = String(a.url || '').trim().slice(0, 500);
+      if (url && !/^https?:\/\//.test(url)) {
+        return json({ error: 'invalid_announcement_url', message: '公告連結須以 http(s):// 開頭。' }, 400);
+      }
+      next.announcement = {
+        enabled: Boolean(a.enabled),
+        text: String(a.text || '').trim().slice(0, 200), url,
+      };
+    }
+    if (body.memberEnabled !== undefined) next.memberEnabled = Boolean(body.memberEnabled);
+    if (body.memberTiers !== undefined) {
+      if (!Array.isArray(body.memberTiers) || !body.memberTiers.length
+          || body.memberTiers.length > 10) {
+        return json({ error: 'invalid_member_tiers', message: '會員分級格式不正確。' }, 400);
+      }
+      const tiers = [];
+      for (const t of body.memberTiers) {
+        const thresholdTwd = Math.floor(Number(t.thresholdTwd));
+        const rate = Number(t.rate);
+        const name = String(t.name || '').trim().slice(0, 30);
+        if (!Number.isFinite(thresholdTwd) || thresholdTwd < 0
+            || !Number.isFinite(rate) || rate < 0.5 || rate > 1 || !name) {
+          return json({ error: 'invalid_member_tiers',
+            message: '每級需門檻、名稱與 0.5–1 的折扣率。' }, 400);
+        }
+        tiers.push({ thresholdTwd, rate, name });
+      }
+      tiers.sort((a, b) => a.thresholdTwd - b.thresholdTwd);
+      next.memberTiers = tiers;
+    }
+    if (body.lowStockThreshold !== undefined) {
+      const threshold = Math.floor(Number(body.lowStockThreshold));
+      if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1000) {
+        return json({ error: 'invalid_threshold', message: '低量門檻須為 0–1000。' }, 400);
+      }
+      next.lowStockThreshold = threshold;
+    }
+    for (const key of ['announcement', 'memberEnabled', 'memberTiers', 'lowStockThreshold']) {
+      if (body[key] !== undefined) await setSetting(env, key, next[key], now);
+    }
+    return json({ ok: true, settings: await getSettings(env, now) });
   }
 
   if (path === '/api/admin/stats' && request.method === 'GET') {
@@ -1687,7 +2578,7 @@ async function handleAdmin(env, request, path, now) {
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
     const { results } = await env.DB.prepare(
-      `SELECT id, product_id, email, contact, payment_method, total_twd,
+      `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
               status, merchant_order_no, created_at, paid_at,
               payment_proof_enc, payment_proof_iv, proof_submitted_at
          FROM orders ORDER BY created_at DESC LIMIT ?`
@@ -1707,6 +2598,11 @@ async function handleAdmin(env, request, path, now) {
       ).bind(rest.id).all();
       orders.push({
         ...rest, proof, proofUploads: uploads,
+        subtotalTwd: rest.subtotal_twd ?? rest.amount_twd ?? rest.total_twd,
+        memberDiscountTwd: rest.member_discount_twd ?? 0,
+        couponDiscountTwd: rest.coupon_discount_twd ?? 0,
+        couponCode: rest.coupon_code ?? null,
+        items: await orderItemsView(env, rest, now),
         amountMismatch: Boolean(proof && (
           (proof.method === 'bank' && Number(proof.amount) !== rest.total_twd)
           || (proof.method === 'apple' && Number(proof.totalAmount ?? 0) < rest.total_twd))),
@@ -1812,15 +2708,12 @@ async function handleAdmin(env, request, path, now) {
 
   const fulfillMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/fulfill$/);
   if (fulfillMatch && request.method === 'POST') {
-    // Made-to-order (Disney+): admin pastes the delivery payload for this
-    // specific order after handling it; system creates the one-time link.
+    // Made-to-order (Disney+): admin pastes the delivery payload per unit;
+    // cart orders fulfill one orderItemId at a time.
     const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
       .bind(decodeURIComponent(fulfillMatch[1])).first();
     if (!order) return json({ error: 'order_not_found' }, 404);
     if (order.status === 'delivered') return json({ ok: true, duplicate: true });
-    if (order.status !== 'procuring') {
-      return json({ error: 'order_not_procuring', message: '訂單尚未進入客服處理中，請先確認收款。' }, 409);
-    }
     const body = await request.json().catch(() => ({}));
     const payloadText = typeof body.payload === 'string'
       ? body.payload.trim()
@@ -1828,8 +2721,39 @@ async function handleAdmin(env, request, path, now) {
     if (!payloadText || payloadText === '{}') {
       return json({ error: 'missing_payload', message: '請填寫交付內容。' }, 400);
     }
-    const result = await createDelivery(env, order, now, { payloadText });
-    return json({ ok: true, orderId: order.id, ...result });
+    const items = await loadOrderItems(env, order.id, now);
+    if (!items.length) {
+      if (order.status !== 'procuring') {
+        return json({ error: 'order_not_procuring', message: '訂單尚未進入客服處理中，請先確認收款。' }, 409);
+      }
+      const result = await createDelivery(env, order, now, { payloadText });
+      if (result.delivered) {
+        await env.DB.prepare(
+          `UPDATE orders SET status = 'delivered',
+             paid_at = COALESCE(paid_at, ?), delivery_token_hash = ?
+            WHERE id = ?`
+        ).bind(now, result.tokenHash, order.id).run();
+      }
+      return json({ ok: true, orderId: order.id, ...result });
+    }
+    const item = body.orderItemId
+      ? items.find((i) => i.id === String(body.orderItemId))
+      : items.find((i) => i.status === 'procuring');
+    if (!item) return json({ error: 'order_item_not_found', message: '找不到要交付的品項。' }, 404);
+    if (item.status === 'delivered') return json({ ok: true, duplicate: true, orderId: order.id });
+    if (item.status !== 'procuring') {
+      return json({ error: 'order_not_procuring', message: '此品項尚未進入客服處理中，請先確認收款。' }, 409);
+    }
+    const result = await createDelivery(env, order, now,
+      { payloadText, orderItemId: item.id });
+    if (result.delivered || result.duplicate) {
+      await env.DB.prepare(
+        `UPDATE order_items SET status = 'delivered', delivery_id = ?
+          WHERE id = ? /*order-item-delivered*/`
+      ).bind(result.deliveryId || item.delivery_id || null, item.id).run();
+    }
+    const status = await refreshOrderStatus(env, order, now);
+    return json({ ok: true, orderId: order.id, orderItemId: item.id, status, ...result });
   }
 
   const confirmMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/confirm$/);
@@ -1857,6 +2781,14 @@ async function handleAdmin(env, request, path, now) {
     await env.DB.prepare(
       'UPDATE proof_uploads SET delete_after = ? WHERE order_id = ?'
     ).bind(now + PROOF_RETENTION_MS, order.id).run();
+    await returnCouponForOrder(env, order.id, now);
+    if (await hasV11(env, now)) {
+      await env.DB.prepare(
+        `UPDATE order_items SET status = 'cancelled'
+          WHERE order_id = ? AND status IN ('pending','reserved','procuring')
+          /*order-items-cancel*/`
+      ).bind(order.id).run();
+    }
     // Release the reserved item so it can be sold again.
     const released = await env.DB.prepare(
       `UPDATE inventory_items
@@ -1885,9 +2817,11 @@ export async function handleRequest(request, env, now = Date.now()) {
     if (path === '/health') return withCors(json({ ok: true, service: 'rm-studio-store' }));
 
     if (path === '/api/products' && request.method === 'GET') {
+      const v11 = await hasV11(env, now);
       const { results } = await env.DB.prepare(
-        `SELECT id, name, variant_label, price_twd, fulfillment FROM products
-          WHERE active = 1 ORDER BY sort ASC`
+        `SELECT id, name, variant_label, price_twd, fulfillment
+           ${v11 ? ', description' : ", '' AS description"}
+           FROM products WHERE active = 1 ORDER BY sort ASC /*products*/`
       ).all();
       const products = [];
       for (const p of results) {
@@ -1900,11 +2834,28 @@ export async function handleRequest(request, env, now = Date.now()) {
         const madeToOrder = isMadeToOrder(p);
         products.push({
           ...p,
+          description: p.description || '',
           fulfillment: madeToOrder ? 'made_to_order' : 'stock',
           stockAvailable: madeToOrder ? null : (stock?.c ?? 0),
         });
       }
-      return withCors(json({ products }));
+      const settings = await getSettings(env, now);
+      const announcement = settings.announcement?.enabled && settings.announcement.text
+        ? settings.announcement : null;
+      return withCors(json({ products, announcement }));
+    }
+
+    if (path === '/api/quote' && request.method === 'POST') {
+      const { user, error } = await requireUser(env, request, now);
+      if (error) return withCors(error);
+      const body = await request.json().catch(() => ({}));
+      const itemsInput = normalizeItemsInput(body);
+      if (!itemsInput) {
+        return withCors(json({ error: 'missing_product', message: '購物車是空的或數量不正確。' }, 400));
+      }
+      const priced = await priceCart(env, user, itemsInput, body.couponCode, now);
+      if (priced.error) return withCors(priced.error);
+      return withCors(json(quoteView(priced)));
     }
 
     if (path === '/api/orders' && request.method === 'POST') {
@@ -1973,5 +2924,12 @@ export default {
     await expireReservations(env, now);
     // Delete proof images past delete_after (delivery + 30 days etc.).
     await cleanupProofUploads(env, now);
+    // Daily low-stock sweep (deduped per product per Taipei day).
+    try {
+      const { results } = await env.DB.prepare(
+        "SELECT id FROM products WHERE active = 1 AND fulfillment = 'stock' /*lowstock-products*/"
+      ).all();
+      await checkLowStock(env, results.map((r) => r.id), now);
+    } catch { /* settings table may not exist yet */ }
   },
 };
