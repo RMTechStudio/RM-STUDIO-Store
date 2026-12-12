@@ -247,6 +247,16 @@ textarea{min-height:120px;resize:vertical}
 .pill.available{background:var(--ok-bg);color:var(--ok);border-color:#bfe6cc}
 .pill.reserved{background:var(--warn-bg);color:var(--warn);border-color:#f0dcb4}
 .pill.disabled{background:var(--soft);color:var(--muted)}
+.pill.problem{background:var(--err-bg);color:var(--err);border-color:#f3c2c2;font-weight:700}
+.inv-row.has-problem{border-color:#f3c2c2;background:#fffafa}
+.inv-buyer{margin-top:10px;background:var(--soft2);border:1px solid var(--line);
+  border-radius:12px;padding:10px 14px;font-size:.92rem;line-height:1.8;word-break:break-all}
+.inv-note{margin-top:10px;background:var(--err-bg);border:1px solid #f3c2c2;
+  border-radius:12px;padding:10px 14px;font-size:.92rem;line-height:1.7;color:var(--err);
+  word-break:break-word}
+.inv-note.plain{background:var(--soft2);border-color:var(--line);color:var(--muted)}
+.check-row{display:flex;align-items:center;gap:10px;margin:14px 0 4px;font-weight:600}
+.check-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--err);flex:none}
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;
   align-items:flex-end;justify-content:center;padding:0}
 .modal-overlay.on{display:flex}
@@ -772,6 +782,7 @@ footer a{color:var(--text)}
               <option value="reserved">保留中</option>
               <option value="delivered">已售出</option>
               <option value="disabled">已停用</option>
+              <option value="problem">有問題</option>
             </select></div>
           <div><label for="inv-q">搜尋帳號</label>
             <input type="text" id="inv-q" placeholder="輸入帳號關鍵字"></div>
@@ -840,6 +851,24 @@ footer a{color:var(--text)}
       </div>
     </div>
   </div>
+  <div class="modal-overlay" id="inv-problem-overlay">
+    <div class="modal-box">
+      <h3 style="margin:0 0 4px">問題標示</h3>
+      <p class="sub" id="inv-problem-acct" style="margin-bottom:6px;word-break:break-all"></p>
+      <p class="sub" style="margin-bottom:6px">已售出／保留中的帳號也可以標示，方便追蹤客人回報的問題；取消標示後備註會保留。</p>
+      <input type="hidden" id="inv-problem-id">
+      <label class="check-row" for="inv-problem-flag">
+        <input type="checkbox" id="inv-problem-flag">標示為有問題</label>
+      <label for="inv-problem-note">備註</label>
+      <textarea id="inv-problem-note" maxlength="500"
+        placeholder="例如：客人回報登不進去／疑似被封／已補號"></textarea>
+      <div class="msg" id="inv-problem-msg" role="alert"></div>
+      <div class="admin-actions">
+        <button class="btn small" id="inv-problem-save" type="button">儲存標示</button>
+        <button class="btn small ghost" id="inv-problem-cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <footer>
@@ -856,7 +885,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.12-8</div>
+    <div class="version">v2026.12.12-9</div>
   </div>
 </footer>
 
@@ -1774,7 +1803,8 @@ const stockRows = st.stock.map((x) => '<div class="bar-row"><span>'
 + escHtml(x.name + '・' + x.variantLabel) + '</span><div class="bar-track"><div class="bar-fill" style="width:'
 + (x.total ? Math.round(x.available / x.total * 100) : 0) + '%"></div></div><span>可用 '
 + x.available + '</span></div><div class="sub" style="margin:0 0 10px">保留中 ' + x.reserved
-+ '｜已售出 ' + x.delivered + '｜已停用 ' + x.disabled + '｜總計 ' + x.total + '</div>').join('');
++ '｜已售出 ' + x.delivered + '｜已停用 ' + x.disabled
++ '｜有問題 ' + (x.problem || 0) + '｜總計 ' + x.total + '</div>').join('');
 box.innerHTML = '<div class="stat-grid">'
 + card('今日訂單', st.todayOrders, '今日營收 ' + nt(st.todayRevenue))
 + card('今日營收', nt(st.todayRevenue), '已確認／已交付')
@@ -1782,10 +1812,11 @@ box.innerHTML = '<div class="stat-grid">'
 + card('總營收', nt(st.totalRevenue), '總訂單 ' + st.totalOrders)
 + card('待確認', st.awaitingConfirmation, '客服處理中 ' + st.procuring)
 + card('已交付', st.delivered, '會員訂單 ' + st.memberOrders + '｜會員 ' + st.members)
++ card('問題帳號', st.problemItems || 0, '庫存帳號篩選「有問題」查看')
 + '</div><h3>近 7 日營收</h3>' + bars + '<h3 style="margin-top:24px">各商品庫存</h3>' + stockRows;
 } catch { box.innerHTML = '<p class="sub">連不上商店伺服器。</p>'; }
 }
-let invPage = 1, invTotalPages = 1;
+let invPage = 1, invTotalPages = 1, invItemsById = {};
 async function loadAdminInventory() {
 const box = $('#admin-inventory');
 if (demoMode) { box.innerHTML = '<p class="sub">示範模式不顯示庫存帳號。</p>'; return; }
@@ -1805,18 +1836,39 @@ invTotalPages = data.totalPages;
 $('#inv-page-info').textContent = '第 ' + data.page + ' / ' + data.totalPages + ' 頁・共 ' + data.total + ' 筆';
 $('#inv-prev').disabled = data.page <= 1;
 $('#inv-next').disabled = data.page >= data.totalPages;
+invItemsById = {};
+data.items.forEach((it) => { invItemsById[it.id] = it; });
 box.innerHTML = data.items.length ? data.items.map((it) => {
 const p = PRODUCTS[it.productId];
 const locked = it.status === 'reserved' || it.status === 'delivered';
-return '<div class="inv-row"><div class="top">'
+const b = it.buyer;
+const buyerHtml = b ? '<div class="inv-buyer">'
++ (it.status === 'delivered' ? '購買者：' : '保留訂單購買者：')
++ escHtml(b.email || '（無 Email）')
++ (b.contact ? '（' + escHtml(b.contact) + '）' : '')
++ '<br>訂單：' + escHtml(b.orderNo || b.orderId || '')
++ '｜' + escHtml(STATUS_SHORT[b.orderStatus] || b.orderStatus || '')
++ (b.amountTwd != null ? '｜' + nt(b.amountTwd) : '')
++ (it.status === 'delivered' && b.deliveredAt
+  ? '<br>售出時間：' + new Date(b.deliveredAt).toLocaleString('zh-TW') : '')
++ '</div>' : '';
+const noteHtml = it.problem
+? '<div class="inv-note">有問題' + (it.note ? '：' + escHtml(it.note) : '') + '</div>'
+: (it.note ? '<div class="inv-note plain">備註：' + escHtml(it.note) + '</div>' : '');
+return '<div class="inv-row' + (it.problem ? ' has-problem' : '') + '"><div class="top">'
 + '<input type="checkbox" data-inv-check="' + escHtml(it.id) + '" aria-label="勾選">'
 + '<span class="acct">' + escHtml(it.account) + '</span>'
-+ '<span class="pill ' + escHtml(it.status) + '">' + (INV_STATUS_TEXT[it.status] || it.status) + '</span></div>'
++ '<span class="pill ' + escHtml(it.status) + '">' + (INV_STATUS_TEXT[it.status] || it.status) + '</span>'
++ (it.problem ? '<span class="pill problem">有問題</span>' : '') + '</div>'
 + '<div class="meta">' + escHtml(p ? p.name + '・' + p.variant : it.productId)
 + '<br>密碼：<span data-inv-pw="' + escHtml(it.id) + '">' + escHtml(it.passwordMasked) + '</span>'
 + '<br>建立：' + new Date(it.createdAt).toLocaleString('zh-TW') + '</div>'
++ buyerHtml + noteHtml
 + '<div class="admin-actions">'
 + '<button class="btn small ghost" data-inv-reveal="' + escHtml(it.id) + '" type="button">顯示密碼</button>'
++ '<button class="btn small ' + (it.problem ? 'danger' : 'ghost')
++ '" data-inv-problem="' + escHtml(it.id) + '" type="button">'
++ (it.problem ? '取消標示／編輯備註' : '標示問題') + '</button>'
 + (locked ? '' : '<button class="btn small ghost" data-inv-edit="' + escHtml(it.id) + '" type="button">編輯</button>'
 + '<button class="btn small ghost" data-inv-toggle="' + escHtml(it.id) + '" data-disabled="'
 + (it.disabled ? '0' : '1') + '" type="button">' + (it.disabled ? '啟用' : '停用') + '</button>'
@@ -1835,6 +1887,7 @@ if (el) el.textContent = data.item.password;
 btn.textContent = '已顯示';
 }));
 $$('[data-inv-edit]').forEach((btn) => btn.addEventListener('click', () => openInvEdit(btn.dataset.invEdit)));
+$$('[data-inv-problem]').forEach((btn) => btn.addEventListener('click', () => openInvProblem(btn.dataset.invProblem)));
 $$('[data-inv-toggle]').forEach((btn) => btn.addEventListener('click', async () => {
 const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(btn.dataset.invToggle), {
 method: 'PATCH', headers: { 'content-type': 'application/json' },
@@ -1879,6 +1932,33 @@ return;
 }
 $('#inv-edit-overlay').classList.remove('on');
 showMsg('#inv-msg', '已儲存：' + data.item.account, 'ok');
+await Promise.all([loadAdminInventory(), loadAdminStats()]);
+}
+function openInvProblem(id) {
+const it = invItemsById[id] || {};
+$('#inv-problem-id').value = id;
+$('#inv-problem-acct').textContent = it.account || '';
+$('#inv-problem-flag').checked = Boolean(it.problem);
+$('#inv-problem-note').value = it.note || '';
+$('#inv-problem-msg').className = 'msg';
+$('#inv-problem-overlay').classList.add('on');
+}
+async function saveInvProblem() {
+const id = $('#inv-problem-id').value;
+const { res, data } = await adminFetch('/api/admin/inventory/' + encodeURIComponent(id), {
+method: 'PATCH', headers: { 'content-type': 'application/json' },
+body: JSON.stringify({
+problem: $('#inv-problem-flag').checked,
+note: $('#inv-problem-note').value.trim(),
+}),
+});
+if (!res.ok) {
+showMsg('#inv-problem-msg', '儲存失敗：' + (data.message || data.error || res.status), 'err');
+return;
+}
+$('#inv-problem-overlay').classList.remove('on');
+showMsg('#inv-msg', data.item.problem
+? '已標示有問題：' + data.item.account : '已取消問題標示：' + data.item.account, 'ok');
 await Promise.all([loadAdminInventory(), loadAdminStats()]);
 }
 async function invBatch(action) {
@@ -2257,6 +2337,11 @@ $('#inv-edit-save').addEventListener('click', saveInvEdit);
 $('#inv-edit-cancel').addEventListener('click', () =>
 $('#inv-edit-overlay').classList.remove('on'));
 $('#inv-edit-overlay').addEventListener('click', (ev) => {
+if (ev.target === ev.currentTarget) ev.currentTarget.classList.remove('on'); });
+$('#inv-problem-save').addEventListener('click', saveInvProblem);
+$('#inv-problem-cancel').addEventListener('click', () =>
+$('#inv-problem-overlay').classList.remove('on'));
+$('#inv-problem-overlay').addEventListener('click', (ev) => {
 if (ev.target === ev.currentTarget) ev.currentTarget.classList.remove('on'); });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#auth-google').addEventListener('click', googleSignIn);
