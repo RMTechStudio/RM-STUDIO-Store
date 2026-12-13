@@ -10,7 +10,7 @@
 //   POST /api/admin/orders/:id/reject    (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) 取消/拒絕 -> release reservation
 //   POST /api/payments/newebpay/notify   [未啟用/future] gateway webhook, dormant until NewebPay is enabled
 //   GET  /api/orders/:id/status?email=   buyer polls status / retrieves delivery link
-//   GET  /api/delivery/:token            one-time reveal of the delivered payload
+//   GET  /api/delivery/:token            reveal (repeatable for buyer) of the delivered payload
 //   GET  /api/products                   catalog + live stock counts
 //   POST /api/admin/inventory            (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) add encrypted inventory
 //   POST /api/admin/inventory/bulk       (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) bulk import account/password lines, deduped
@@ -1513,7 +1513,7 @@ export async function deliverPaidOrder(env, order, now) {
   };
 }
 
-// Create one one-time delivery link (per unit for cart orders) and email
+// Create one delivery link (per unit for cart orders) and email
 // the buyer the claim link only — credentials are never emailed.
 export async function createDelivery(env, order, now,
   { inventoryItemId = null, payloadText = null, orderItemId = null } = {}) {
@@ -1561,7 +1561,7 @@ export async function createDelivery(env, order, now,
       [
         '你好，你的訂單已交付完成。',
         `訂單編號：${order.merchant_order_no}`,
-        claimLink ? `領取連結（只能開啟一次，請妥善保存）：${claimLink}` : '',
+        claimLink ? `領取連結（可重複開啟查看，請勿外流）：${claimLink}` : '',
         statusLink ? `訂單查詢：${statusLink}` : '',
         '如有問題請私訊客服 Facebook。',
       ].filter(Boolean).join('\n'));
@@ -1888,13 +1888,12 @@ async function handleDelivery(env, token, now) {
       WHERE d.token_hash = ?`
   ).bind(tokenHash).first();
   if (!row) return json({ error: 'invalid_token' }, 404);
-  if (row.viewed_at) return json({ error: 'already_viewed' }, 410);
-
-  // Mark viewed first (guarded) so a double-click / race cannot reveal twice.
-  const res = await env.DB.prepare(
-    'UPDATE deliveries SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL'
-  ).bind(now, row.delivery_id).run();
-  if ((res.meta?.changes ?? 0) !== 1) return json({ error: 'already_viewed' }, 410);
+  // 客人買的帳號可重複查看（我的訂單隨時回來看）；viewed_at 只記首次開啟。
+  if (!row.viewed_at) {
+    await env.DB.prepare(
+      'UPDATE deliveries SET viewed_at = ? WHERE id = ? AND viewed_at IS NULL'
+    ).bind(now, row.delivery_id).run();
+  }
 
   const payloadText = await decryptText(env, row.payload_enc, row.payload_iv);
   let payload = payloadText;
