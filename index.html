@@ -531,7 +531,7 @@ footer a{color:var(--text)}
         <div class="step"><div class="no">1</div><h3>選商品</h3><p>選擇商品與方案，確認規格、期限與限制（例如 Disney+ 限一台裝置）。</p></div>
         <div class="step"><div class="no">2</div><h3>填資料下單</h3><p>填寫 Email 與聯絡方式送出訂單，取得訂單編號與付款說明。CPM2 現貨會先為你保留。</p></div>
         <div class="step"><div class="no">3</div><h3>付款並回報</h3><p>銀行匯款後填姓名、末五碼、金額與時間，並上傳匯款成功明細截圖；Apple 點數逐張手打序號與面額並上傳每張序號照片。非即時到帳，需等客服確認。</p></div>
-        <div class="step"><div class="no">4</div><h3>確認後交付</h3><p>CPM2：客服確認收款後系統自動發出一次性交付連結。Disney+：付款確認後由客服處理交付，請稍候客服通知，交付連結同樣在訂單查詢頁領取。</p></div>
+        <div class="step"><div class="no">4</div><h3>確認後交付</h3><p>CPM2：客服確認收款後系統自動發出交付連結。Disney+：付款確認後由客服處理交付，請稍候客服通知，交付連結同樣在訂單查詢頁領取。</p></div>
       </div>
       <div class="warnbox" style="margin-top:18px"><b>付款方式說明：</b>目前支援銀行匯款與 Apple 點數。匯款與點數都不是即時自動驗證，送出付款資訊後訂單狀態為「待確認」，客服於客服時間內確認收款後，CPM2 系統自動發號、Disney+ 由客服處理交付；非客服時間下單需等下一個客服時段處理。<b>匯款帳號不會公開顯示，下單後才會在訂單頁提供。</b>本店不接受代收代付／第三方匯款；匯款金額須與訂單金額完全一致、備註填訂單編號，金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。退款僅退回原付款帳戶。</div>
     </div>
@@ -546,7 +546,7 @@ footer a{color:var(--text)}
         <div class="card"><h3>Apple 點數</h3><p>超商機台可購買，選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便。下單後在訂單頁逐張手打序號與面額，並上傳每張清楚顯示序號的照片；多張小額（例如多張 NT$50）也可以，合計須達訂單金額。序號以加密方式保存，客服核對照片與面額後交付。</p></div>
         <div class="card"><h3>確認時間</h3><p>非即時到帳，需等客服確認。客服時間內送出的付款資訊會盡快處理；非客服時間需等下一個客服時段。</p></div>
       </div>
-      <p class="sub" style="margin-top:14px">交付連結為一次性連結，開啟後請立即抄下或截圖保存帳號資訊。送出付款資訊後可至<a href="#/order-status">訂單查詢</a>看狀態（待確認／客服處理中／已交付）；若客服時間內等候過久未確認，請聯絡客服協助。</p>
+      <p class="sub" style="margin-top:14px">交付連結可重複開啟，之後也能在「我的訂單」隨時回來看帳號資訊；連結請勿外流。送出付款資訊後可至<a href="#/order-status">訂單查詢</a>看狀態（待確認／客服處理中／已交付）；若客服時間內等候過久未確認，請聯絡客服協助。</p>
     </div>
   </section>
 
@@ -700,7 +700,7 @@ footer a{color:var(--text)}
   <section><div class="wrap">
     <div class="panel">
       <h2>商品交付</h2>
-      <div class="warnbox"><b>此頁面只能開啟一次。</b>請立即抄下或截圖保存下方帳號資訊，離開後無法再次顯示；若不小心關閉，請聯絡客服協助。</div>
+      <div class="warnbox"><b>這是你購買的帳號資訊。</b>之後可在「我的訂單」隨時回來查看；請勿把本頁連結分享給他人。</div>
       <div class="msg" id="delivery-msg" role="alert"></div>
       <div class="payload" id="delivery-payload" style="display:none"></div>
       <p style="margin-top:16px"><button class="btn small ghost" id="delivery-copy" type="button" style="display:none">複製交付內容</button></p>
@@ -764,7 +764,7 @@ footer a{color:var(--text)}
     </ul>
     <h3>交付</h3>
     <ul>
-      <li>CPM2 現貨：客服確認收款後系統自動交付一次性連結。Disney+：付款確認後由客服處理交付，請稍候客服通知（非即時交付），交付連結於訂單查詢頁領取。請立即保存帳號資訊。</li>
+      <li>CPM2 現貨：客服確認收款後系統自動交付連結，可在我的訂單重複查看。Disney+：付款確認後由客服處理交付，請稍候客服通知（非即時交付），交付連結於訂單查詢頁領取。帳號資訊之後可在我的訂單重複查看。</li>
       <li>請妥善保管交付內容，因買家外洩帳號資訊造成的損失，本站不負賠償責任。</li>
     </ul>
     <h3>保固與退換貨</h3>
@@ -861,7 +861,7 @@ footer a{color:var(--text)}
   <section><div class="wrap">
     <div class="panel wide">
       <h2>管理員後台</h2>
-      <p class="sub">用管理員 Google 帳號登入即可直接管理訂單（導覽列會出現「後台」）；也可輸入 ADMIN_TOKEN 備援載入。CPM2 現貨：核對付款證明後一鍵確認收款自動發號。Disney+：確認收款後進入「客服處理中」，處理完成後在該訂單貼上交付內容送出，系統產生一次性交付連結。注意：截圖可偽造，確認前請核對銀行實際入帳（金額、末五碼、時間），Apple 點數請逐張核對手打序號、面額與照片。Token 只存在這個瀏覽器分頁，不會寫入網頁程式碼。</p>
+      <p class="sub">用管理員 Google 帳號登入即可直接管理訂單（導覽列會出現「後台」）；也可輸入 ADMIN_TOKEN 備援載入。CPM2 現貨：核對付款證明後一鍵確認收款自動發號。Disney+：確認收款後進入「客服處理中」，處理完成後在該訂單貼上交付內容送出，系統產生交付連結。注意：截圖可偽造，確認前請核對銀行實際入帳（金額、末五碼、時間），Apple 點數請逐張核對手打序號、面額與照片。Token 只存在這個瀏覽器分頁，不會寫入網頁程式碼。</p>
       <div class="msg ok" id="admin-account" style="display:none"></div>
       <form id="admin-form" novalidate>
         <label for="admin-token">ADMIN_TOKEN（備援，管理員帳號登入時免填）</label>
@@ -1095,7 +1095,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-5</div>
+    <div class="version">v2026.12.13-6</div>
   </div>
 </footer>
 
@@ -1411,7 +1411,7 @@ let html = '<div class="order-item"><span><b>' + escHtml(it.productName)
 + '</span>' + statusPill(it.status) + '</div>';
 if (withDelivery && it.deliveryToken) {
 html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token='
-+ encodeURIComponent(it.deliveryToken) + '">開啟交付頁面（只能開啟一次）</a></p>';
++ encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 } else if (withDelivery && it.deliveryViewed) {
 html += '<p class="sub" style="margin:4px 0 8px">此品項交付內容已被開啟過。如需協助請聯絡客服。</p>';
 }
@@ -1707,7 +1707,7 @@ let html = '<div class="my-order"><div class="row"><span class="title">'
 const itemTokens = items.some((it) => it.deliveryToken);
 if (!itemTokens && o.deliveryToken) {
 html += '<p style="margin:10px 0 0"><a class="btn small" href="#/delivery?token='
-+ encodeURIComponent(o.deliveryToken) + '">開啟交付頁面（只能開啟一次）</a></p>';
++ encodeURIComponent(o.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 } else if (!itemTokens && o.deliveryViewed && !items.some((it) => it.deliveryViewed)) {
 html += '<p class="sub" style="margin:10px 0 0">交付內容已被開啟過。如需協助請聯絡客服。</p>';
 }
@@ -2531,7 +2531,7 @@ let html = '<div class="summary"><div class="row"><span>狀態</span>'
 const items = orderItemsOf(o);
 if (!items.some((it) => it.deliveryToken) && o.deliveryToken) {
 html += '<p style="margin-top:14px"><a class="btn" href="#/delivery?token='
-+ encodeURIComponent(o.deliveryToken) + '">開啟交付頁面（只能開啟一次）</a></p>';
++ encodeURIComponent(o.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 } else if (!items.some((it) => it.deliveryToken || it.deliveryViewed) && o.deliveryViewed) {
 html += '<p class="sub" style="margin-top:14px">交付內容已被開啟過。如需協助請聯絡客服。</p>';
 }
@@ -2564,7 +2564,7 @@ payloadEl.textContent = '\n商品：' + (demoItems.length
 + ' × ' + it.qty).join('、')
 : (p ? p.name + '・' + p.variant : '示範商品'))
 + '\n帳號：（示範）demo-account\n密碼／登入資訊：（示範）demo-secret\n'
-+ '正式上線後，這裡會顯示你購買的真實帳號資訊，且只能開啟一次。';
++ '正式上線後，這裡會顯示你購買的真實帳號資訊，可重複查看。';
 payloadEl.style.display = '';
 copyBtn.style.display = '';
 return;
@@ -2993,8 +2993,8 @@ const fulfillHtml = fulfillTargets.map((it) => {
 const itemId = it ? it.id : '';
 const label = it
 ? '交付內容：' + it.productName + (it.variantLabel ? '・' + it.variantLabel : '')
-+ ' × ' + it.qty + '（處理完成後貼上，客人以一次性連結領取）'
-: '交付內容（處理完成後貼上，客人以一次性連結領取）';
++ ' × ' + it.qty + '（處理完成後貼上，客人以交付連結領取）'
+: '交付內容（處理完成後貼上，客人以交付連結領取）';
 return '<div class="fulfill-box"><label>' + escHtml(label) + '</label>'
 + '<textarea data-fulfill-text="' + escHtml(o.id) + '" data-fulfill-item="'
 + escHtml(itemId) + '" placeholder="例：帳號／登入資訊／指定位置／領取驗證碼方式等"></textarea>'
@@ -3145,7 +3145,7 @@ if (!res.ok) {
 showMsg('#admin-msg', '交付失敗：' + (data.message || data.error || res.status), 'err');
 return;
 }
-showMsg('#admin-msg', '交付內容已送出，客人可至訂單查詢頁領取一次性交付連結。', 'ok');
+showMsg('#admin-msg', '交付內容已送出，客人可至訂單查詢頁領取交付連結。', 'ok');
 await loadAdminOrders();
 } catch {
 showMsg('#admin-msg', '連不上商店伺服器。', 'err');
