@@ -47,7 +47,11 @@
 const PAYMENT_METHODS = new Set(['bank', 'apple']); // 銀行匯款 / Apple 點數 (launch methods)
 const DEFAULT_RESERVE_MINUTES = 30;
 const PROOF_HOLD_HOURS = 24; // reservation extension once payment proof is submitted
-const PROOF_IMAGE_MAX_BYTES = 8 * 1024 * 1024; // 8MB
+const PROOF_IMAGE_MAX_BYTES = 3 * 1024 * 1024; // 3MB
+const MAX_OPEN_ORDERS_PER_USER = 3; // pending + awaiting_confirmation
+const MAX_ORDERS_PER_USER_PER_HOUR = 10;
+const MAX_PROOF_SUBMITS_PER_ORDER = 2;
+const MAX_PROOF_UPLOADS_PER_ORDER = 20;
 const PROOF_RETENTION_MS = 30 * 24 * 60 * 60 * 1000; // delete 30 days after delivery
 const PROOF_ABANDONED_MS = 7 * 24 * 60 * 60 * 1000; // uploaded but proof never submitted
 const PROOF_PENDING_MS = 90 * 24 * 60 * 60 * 1000; // submitted, awaiting review/delivery cap
@@ -85,14 +89,32 @@ function json(body, status = 200, extraHeaders = {}) {
 }
 
 function corsHeaders(env, request) {
-  const allowed = (env.ALLOWED_ORIGINS || '*').split(',').map((s) => s.trim());
+  // Default deny: without ALLOWED_ORIGINS no origin is allowed (never '*').
+  const allowed = String(env.ALLOWED_ORIGINS || '').split(',')
+    .map((s) => s.trim()).filter(Boolean);
   const origin = request.headers.get('origin') || '';
-  const allowOrigin = allowed.includes('*') ? '*' : (allowed.includes(origin) ? origin : allowed[0]);
-  return {
-    'access-control-allow-origin': allowOrigin,
+  const headers = {
     'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
     'access-control-allow-headers': 'content-type,authorization',
+    'vary': 'Origin',
   };
+  if (origin && allowed.includes(origin)) {
+    headers['access-control-allow-origin'] = origin;
+  } else if (!origin && allowed.length) {
+    // Non-browser caller (no Origin): keep the configured store origin so
+    // existing server-side checks/tools keep working; browsers always send
+    // Origin on cross-origin requests and are checked above.
+    headers['access-control-allow-origin'] = allowed[0];
+  }
+  return headers;
+}
+
+// Constant-time comparison of two hex digests (equal length by construction).
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 const enc = new TextEncoder();
@@ -508,8 +530,7 @@ async function orderItemsView(env, order, now = Date.now()) {
       status: order.status === 'delivered' ? 'delivered'
         : order.status === 'procuring' ? 'procuring' : order.status,
     };
-    if (d && !d.viewed_at) item.deliveryToken = await decryptText(env, d.token_enc, d.token_iv);
-    else if (d) item.deliveryViewed = true;
+    if (d) { item.deliveryToken = await decryptText(env, d.token_enc, d.token_iv); item.deliveryViewed = Boolean(d.viewed_at); }
     return [item];
   }
   const out = [];
@@ -523,8 +544,7 @@ async function orderItemsView(env, order, now = Date.now()) {
     };
     const d = byItem.get(item.id)
       || deliveries.find((x) => x.id === item.delivery_id) || null;
-    if (d && !d.viewed_at) view.deliveryToken = await decryptText(env, d.token_enc, d.token_iv);
-    else if (d) view.deliveryViewed = true;
+    if (d) { view.deliveryToken = await decryptText(env, d.token_enc, d.token_iv); view.deliveryViewed = Boolean(d.viewed_at); }
     out.push(view);
   }
   return out;
@@ -627,6 +647,25 @@ async function hasV13(env, now = Date.now()) {
 function migrationRequiredV13(what) {
   return json({ error: 'migration_required',
     message: `${what}需先執行 migration-v13-features.sql。` }, 503);
+}
+
+// ------------------------------------------- v14 security counters
+// migration-v14-security.sql adds orders.proof_submit_count /
+// proof_upload_count. Until it runs, proof resubmits still work but never
+// extend the reservation or re-notify (anti-abuse degrade), and the strict
+// per-order caps only take effect after the migration.
+const v14Cache = new WeakMap();
+async function hasV14(env, now = Date.now()) {
+  const cached = v14Cache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare(
+      'SELECT proof_submit_count, proof_upload_count FROM orders LIMIT 1 /*v14-probe*/').first();
+    value = true;
+  } catch { value = false; }
+  v14Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
 }
 
 // 限時特價：sale window [sale_start_at, sale_end_at) in epoch ms; either
@@ -1084,7 +1123,30 @@ async function createOrder(env, body, now, user) {
       message: '此帳號已被限制下單，如有疑問請聯絡客服。' }, 403);
   }
 
+  if (!user.emailVerified) {
+    return json({ error: 'email_not_verified',
+      message: '下單前請先驗證 Email：請至信箱點擊驗證信連結（Google 登入免驗證），驗證後重新登入再下單。' }, 403);
+  }
   await expireReservations(env, now);
+  // Anti-abuse: cap simultaneously open (unpaid / awaiting confirmation)
+  // orders and hourly order rate per account, so free accounts cannot
+  // reserve the whole stock or flood notifications.
+  const openRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM orders
+      WHERE user_uid = ? AND status IN ('pending','awaiting_confirmation')
+      /*order-open-count*/`).bind(user.uid).first();
+  if ((openRow?.c ?? 0) >= MAX_OPEN_ORDERS_PER_USER) {
+    return json({ error: 'too_many_open_orders',
+      message: `你同時有 ${MAX_OPEN_ORDERS_PER_USER} 筆未付款／待確認訂單，請先完成付款回報或等訂單逾期後再下單。` }, 429);
+  }
+  const hourRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM orders
+      WHERE user_uid = ? AND created_at > ? /*order-hour-count*/`)
+    .bind(user.uid, now - 60 * 60 * 1000).first();
+  if ((hourRow?.c ?? 0) >= MAX_ORDERS_PER_USER_PER_HOUR) {
+    return json({ error: 'order_rate_limited',
+      message: '下單太頻繁，請一小時後再試，或聯絡客服協助。' }, 429);
+  }
   const v11 = await hasV11(env, now);
   const totalUnits = itemsInput.reduce((n, i) => n + i.qty, 0);
   if (!v11 && (itemsInput.length > 1 || totalUnits > 1)) {
@@ -1687,6 +1749,19 @@ async function handleProofImageUpload(env, orderId, request, now) {
     return json({ error: 'invalid_image_type' }, 400);
   }
 
+  // Per-order upload cap (v14 counter, atomic increment): stops KV write
+  // flooding via repeated re-uploads of the same slot.
+  if (await hasV14(env, now)) {
+    const inc = await env.DB.prepare(
+      `UPDATE orders SET proof_upload_count = proof_upload_count + 1
+        WHERE id = ? AND proof_upload_count < ? /*proof-upload-count*/`)
+      .bind(order.id, MAX_PROOF_UPLOADS_PER_ORDER).run();
+    if ((inc.meta?.changes ?? 0) !== 1) {
+      return json({ error: 'proof_upload_limit',
+        message: `此訂單圖片上傳次數已達上限（${MAX_PROOF_UPLOADS_PER_ORDER} 次），請聯絡客服協助。` }, 429);
+    }
+  }
+
   // One active proof image per slot: re-uploading the same slot replaces it
   // (e.g. first screenshot was blurry), deleting the old object + metadata.
   // Other Apple serial photos (different slots) are kept.
@@ -1817,8 +1892,25 @@ async function handlePaymentProof(env, orderId, body, now) {
       proofUploadIds: proofImageIds,
     };
   }
+  // At most 2 proof submits per order (v14 atomic counter). First submit
+  // extends the reservation 24h + notifies; a resubmit only updates the
+  // proof content, never extends the hold, and its notice is labelled as
+  // an update (no notification flooding / permanent stock hold).
+  const isResubmit = order.status === 'awaiting_confirmation' || Boolean(order.proof_submitted_at);
+  if (await hasV14(env, now)) {
+    const inc = await env.DB.prepare(
+      `UPDATE orders SET proof_submit_count = proof_submit_count + 1
+        WHERE id = ? AND proof_submit_count < ? /*proof-submit-count*/`)
+      .bind(order.id, MAX_PROOF_SUBMITS_PER_ORDER).run();
+    if ((inc.meta?.changes ?? 0) !== 1) {
+      return json({ error: 'proof_submit_limit',
+        message: `付款證明最多送出 ${MAX_PROOF_SUBMITS_PER_ORDER} 次，此訂單已達上限，請聯絡客服協助。` }, 429);
+    }
+  }
   const cipher = await encryptText(env, JSON.stringify(normalized));
-  const holdUntil = now + PROOF_HOLD_HOURS * 60 * 60 * 1000;
+  const holdUntil = isResubmit
+    ? order.expires_at
+    : now + PROOF_HOLD_HOURS * 60 * 60 * 1000;
   await env.DB.prepare(
     `UPDATE orders
         SET status = 'awaiting_confirmation', payment_proof_enc = ?,
@@ -1832,19 +1924,22 @@ async function handlePaymentProof(env, orderId, body, now) {
       'UPDATE proof_uploads SET delete_after = ? WHERE id = ?'
     ).bind(now + PROOF_PENDING_MS, imageId).run();
   }
-  // Keep the reserved item held while the admin confirms.
-  await env.DB.prepare(
-    `UPDATE inventory_items SET reserved_until = ?
-      WHERE reserved_order_id = ? AND status = 'reserved'`
-  ).bind(holdUntil, order.id).run();
-  await notifyAdmin(env, '💳 RM STUDIO 付款證明待確認',
+  if (!isResubmit) {
+    // Keep the reserved item held while the admin confirms (first submit only).
+    await env.DB.prepare(
+      `UPDATE inventory_items SET reserved_until = ?
+        WHERE reserved_order_id = ? AND status = 'reserved'`
+    ).bind(holdUntil, order.id).run();
+  }
+  await notifyAdmin(env,
+    isResubmit ? '💳 RM STUDIO 客人更新了付款證明' : '💳 RM STUDIO 付款證明待確認',
     orderNotifyLines(env, { ...order, status: 'awaiting_confirmation' }), {
       replyMarkup: { inline_keyboard: [[
         { text: '✅ 確認收款發號', callback_data: `confirm:${order.id}` },
         { text: '❌ 拒絕訂單', callback_data: `reject:${order.id}` },
       ]] },
     });
-  return json({ ok: true, status: 'awaiting_confirmation' });
+  return json({ ok: true, status: 'awaiting_confirmation', resubmit: isResubmit });
 }
 
 // Payment instructions (incl. bank details) are revealed only to whoever
@@ -1901,7 +1996,7 @@ async function handleDelivery(env, token, now) {
   return json({ productId: row.product_id, orderId: row.order_id, payload });
 }
 
-async function handleOrderStatus(env, orderId, email) {
+async function handleOrderStatus(env, orderId, email, orderToken = '', request = null, now = Date.now()) {
   const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
     .bind(orderId).first();
   if (!order || order.email.toLowerCase() !== String(email || '').trim().toLowerCase()) {
@@ -1924,10 +2019,29 @@ async function handleOrderStatus(env, orderId, email) {
     paymentMethod: order.payment_method,
     expiresAt: order.expires_at,
   };
-  out.items = await orderItemsView(env, order);
-  const firstToken = out.items.find((i) => i.deliveryToken);
-  if (firstToken) out.deliveryToken = firstToken.deliveryToken;
-  else if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
+  out.items = await orderItemsView(env, order, now);
+  // Delivery tokens are credentials: only reveal them to whoever holds the
+  // order token (issued at checkout) or is logged in as the buyer. Knowing
+  // order id + email alone returns status only.
+  let canRevealDelivery = Boolean(orderToken && order.order_token_hash
+    && timingSafeEqualHex(await sha256Hex(String(orderToken)), order.order_token_hash));
+  if (!canRevealDelivery && request) {
+    const { user } = await requireUser(env, request, now);
+    if (user && ((order.user_uid && user.uid === order.user_uid)
+        || (!order.user_uid && user.emailVerified
+          && user.email === order.email.toLowerCase()))) {
+      canRevealDelivery = true;
+    }
+  }
+  const hasDelivery = out.items.some((i) => i.deliveryToken);
+  if (canRevealDelivery) {
+    const firstToken = out.items.find((i) => i.deliveryToken);
+    if (firstToken) out.deliveryToken = firstToken.deliveryToken;
+  } else {
+    for (const item of out.items) delete item.deliveryToken;
+    if (hasDelivery) out.deliveryRequiresLogin = true;
+  }
+  if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
   return json({ order: out });
 }
 
@@ -1944,7 +2058,10 @@ async function adminIdentity(env, request, now) {
   const header = request.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!token) return null;
-  if (env.ADMIN_TOKEN && token === env.ADMIN_TOKEN) return { via: 'token' };
+  if (env.ADMIN_TOKEN
+      && timingSafeEqualHex(await sha256Hex(token), await sha256Hex(env.ADMIN_TOKEN))) {
+    return { via: 'token' };
+  }
   const emails = adminEmails(env);
   if (!emails.length || !env.FIREBASE_PROJECT_ID) return null;
   try {
@@ -3129,6 +3246,14 @@ async function confirmOrderCore(env, orderId, now) {
     return { status: 409, body: { error: 'order_closed',
       orderId: order.id, merchantOrderNo: order.merchant_order_no, orderStatus: order.status } };
   }
+  // Only an order with submitted proof may be confirmed. Already-confirmed
+  // states stay idempotent (duplicate tap returns the original result).
+  if (!['awaiting_confirmation', 'delivered', 'procuring', 'paid',
+        'paid_out_of_stock'].includes(order.status)) {
+    return { status: 409, body: { error: 'order_not_awaiting_confirmation',
+      message: '此訂單尚未送出付款證明，不能確認收款。',
+      orderId: order.id, merchantOrderNo: order.merchant_order_no, orderStatus: order.status } };
+  }
   const result = await deliverPaidOrder(env, order, now);
   const fresh = await env.DB.prepare('SELECT status FROM orders WHERE id = ?')
     .bind(order.id).first();
@@ -3324,7 +3449,9 @@ export async function handleRequest(request, env, now = Date.now()) {
     const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
     if (statusMatch && request.method === 'GET') {
       return withCors(await handleOrderStatus(
-        env, decodeURIComponent(statusMatch[1]), url.searchParams.get('email')));
+        env, decodeURIComponent(statusMatch[1]), url.searchParams.get('email'),
+        url.searchParams.get('orderToken') || url.searchParams.get('token') || '',
+        request, now));
     }
 
     const instrMatch = path.match(/^\/api\/orders\/([^/]+)\/payment-instructions$/);
@@ -3362,7 +3489,8 @@ export async function handleRequest(request, env, now = Date.now()) {
 
     return withCors(json({ error: 'not_found' }, 404));
   } catch (err) {
-    return withCors(json({ error: 'internal_error', message: String(err?.message || err) }, 500));
+    console.error('internal_error', err);
+    return withCors(json({ error: 'internal_error', message: '伺服器忙碌，請稍後再試。' }, 500));
   }
 }
 
