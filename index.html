@@ -1178,7 +1178,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-5</div>
+    <div class="version">v2026.12.14-6</div>
   </div>
 </footer>
 
@@ -1308,6 +1308,7 @@ let selectedProductId = 'cpm2-500';
 let demoOrder = null;
 let checkoutItems = null; // null = 直接購買單品；陣列 = 購物車結帳品項
 let checkoutFromCart = false;
+let proofReportActive = false; // 回報付款模式：擋 hashchange 第二次 route() 把證明表單重置成新結帳
 let quoteState = null;
 let appliedCoupon = '';
 
@@ -2119,6 +2120,7 @@ const hash = location.hash || '#/';
 const path = hash.replace(/^#\/?/, '').split('?')[0];
 const view = VIEWS.includes(path)? path: 'home';
 VIEWS.forEach((v) => $('#view-' + v).classList.toggle('active', v === view));
+if (view !== 'checkout') proofReportActive = false;
 if (view === 'cart') renderCart();
 if (view === 'checkout') renderCheckout();
 if (view === 'delivery') loadDelivery();
@@ -2139,6 +2141,7 @@ const msg = $('#coupon-msg');
 if (msg) msg.className = 'msg';
 }
 function goCheckout(productId) {
+proofReportActive = false;
 selectedProductId = productId;
 checkoutItems = null;
 checkoutFromCart = false;
@@ -2147,6 +2150,7 @@ location.hash = '#/checkout';
 route();
 }
 function goCartCheckout() {
+proofReportActive = false;
 const cart = loadCart();
 if (!cart.length) { showMsg('#cart-msg', '購物車是空的，請先加入商品。', 'err'); return; }
 const unavailable = cart.find((x) => PRODUCTS[x.productId]
@@ -2179,6 +2183,7 @@ return checkoutLineItems().reduce((sum, x) =>
 sum + (x.product ? effectivePrice(x.product) : 0) * x.qty, 0);
 }
 function renderCheckout() {
+if (proofReportActive) return; // 證明表單已由 openProofReport 顯示，勿重置
 const lines = checkoutLineItems();
 const first = lines[0] && lines[0].product;
 $('#checkout-product').textContent = lines.length > 1
@@ -2815,6 +2820,7 @@ paymentMethod: o.paymentMethod || o.payment_method || 'bank',
 totalTwd: o.totalTwd ?? o.total_twd,
 orderToken: (last && last.id === o.id && last.orderToken) || '',
 };
+proofReportActive = true; // 先立旗標：改 hash 觸發的 hashchange→route 不可重置證明表單
 location.hash = '#/checkout';
 route();
 showPaymentInstructions((o.paymentInstructions || '請依下單時取得的付款說明付款後回報。')
