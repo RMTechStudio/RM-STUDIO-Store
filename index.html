@@ -493,8 +493,10 @@ footer a{color:var(--text)}
           <div class="per" id="cert-iphone-per">保固 35 天方案</div>
           <div class="plans" id="cert-iphone-plans" role="group" aria-label="iPhone 證書保固方案選擇"></div>
           <div class="warnbox"><b>天數是保固，不是效期。</b>證書效期約 330 天；保固期內掉簽免費補發，保固期外掉簽需重新購買。綁一台 iPhone 的 UDID，換手機不能用，UDID 填錯生成後不退。</div>
+          <div class="warnbox"><b>證書商品僅接受銀行匯款，不接受 Apple 點數付款。</b></div>
           <ul>
-            <li>交付 p12 證書＋描述檔＋密碼，可自行簽名安裝 IPA</li>
+            <li>結帳可選簽名工具（全能簽／萬能簽／GBox／RM 簽／只要證書檔案）</li>
+            <li>選工具交付該工具安裝連結＋證書；只要證書檔案交付 p12＋描述檔＋密碼自行匯入</li>
             <li>結帳可按「自動取得 UDID」，安裝描述檔後自動填入，不用手打</li>
             <li>保固期內掉簽免費補發（見保固規則）</li>
             <li>付款確認後由客服處理交付，請稍候客服通知</li>
@@ -517,8 +519,10 @@ footer a{color:var(--text)}
           <div class="per" id="cert-ipad-per">保固 20 天方案</div>
           <div class="plans" id="cert-ipad-plans" role="group" aria-label="iPad 證書保固方案選擇"></div>
           <div class="warnbox"><b>天數是保固，不是效期。</b>證書效期約 330 天；保固期內掉簽免費補發，保固期外掉簽需重新購買。綁一台 iPad 的 UDID，換平板不能用，UDID 填錯生成後不退。iPhone 請買手機版，不要買平板版。</div>
+          <div class="warnbox"><b>證書商品僅接受銀行匯款，不接受 Apple 點數付款。</b></div>
           <ul>
-            <li>交付 p12 證書＋描述檔＋密碼，可自行簽名安裝 IPA</li>
+            <li>結帳可選簽名工具（全能簽／萬能簽／GBox／RM 簽／只要證書檔案）</li>
+            <li>選工具交付該工具安裝連結＋證書；只要證書檔案交付 p12＋描述檔＋密碼自行匯入</li>
             <li>結帳可按「自動取得 UDID」，安裝描述檔後自動填入，不用手打</li>
             <li>保固期內掉簽免費補發（見保固規則）</li>
             <li>付款確認後由客服處理交付，請稍候客服通知</li>
@@ -656,12 +660,27 @@ footer a{color:var(--text)}
           <p class="sub" style="margin-top:8px">請用要裝證書的這台 iPhone／iPad 操作：按下方按鈕下載描述檔並到「設定」安裝，完成後會自動跳回本頁並填好 UDID。也可以手動貼上。UDID 填錯生成後不退，送出前請再確認。</p>
           <p style="margin-top:10px"><button class="btn ghost" id="co-udid-auto" type="button">自動取得 UDID</button></p>
           <div class="msg" id="co-udid-msg" role="alert"></div>
+          <label>簽名工具（必選）</label>
+          <p class="sub" style="margin-top:4px">選工具：客服交付該工具安裝連結＋證書（預置或附證書匯入）；只要證書檔案：交付 p12＋描述檔＋密碼，請自行匯入你的簽名工具。</p>
+          <div class="payopts" id="co-sign-tools">
+            <label class="payopt"><input type="radio" name="sign-tool" value="rm-sign" checked>
+              <span><span class="t">RM 簽</span><br><span class="d">本店簽名工具，交付安裝連結，證書已預置／附證書。</span></span></label>
+            <label class="payopt"><input type="radio" name="sign-tool" value="quanneng">
+              <span><span class="t">全能簽</span><br><span class="d">交付全能簽安裝連結＋證書。</span></span></label>
+            <label class="payopt"><input type="radio" name="sign-tool" value="wanneng">
+              <span><span class="t">萬能簽</span><br><span class="d">交付萬能簽安裝連結＋證書。</span></span></label>
+            <label class="payopt"><input type="radio" name="sign-tool" value="gbox">
+              <span><span class="t">GBox</span><br><span class="d">交付 GBox 安裝連結＋證書。</span></span></label>
+            <label class="payopt"><input type="radio" name="sign-tool" value="files-only">
+              <span><span class="t">只要證書檔案</span><br><span class="d">交付 p12＋描述檔＋密碼，自行匯入簽名工具。</span></span></label>
+          </div>
+          <div class="warnbox" style="margin-top:14px"><b>證書商品僅接受銀行匯款，不接受 Apple 點數付款。</b>訂單含證書（含混買其他商品）時只能用銀行匯款。</div>
         </div>
         <label>付款方式</label>
         <div class="payopts">
           <label class="payopt"><input type="radio" name="pay" value="bank" checked>
             <span><span class="t">銀行匯款</span><br><span class="d">下單後顯示匯款帳號，匯款後回報姓名、末五碼、金額與時間並上傳匯款明細截圖，客服確認後交付。</span></span></label>
-          <label class="payopt"><input type="radio" name="pay" value="apple">
+          <label class="payopt" id="pay-apple-opt"><input type="radio" name="pay" value="apple" id="pay-apple">
             <span><span class="t">Apple 點數</span><br><span class="d">超商機台自訂金額 NT$50–6000，金額與訂單一致最方便；多張小額也可，逐張填序號、面額並上傳照片，合計須達訂單金額。</span></span></label>
         </div>
         <p class="sub" style="margin-top:10px">兩種付款都非即時自動驗證，需等客服於客服時間內確認收款。</p>
@@ -765,6 +784,7 @@ footer a{color:var(--text)}
       <div class="warnbox"><b>這是你購買的帳號資訊。</b>之後可在「我的訂單」隨時回來查看；請勿把本頁連結分享給他人。</div>
       <div class="msg" id="delivery-msg" role="alert"></div>
       <div class="payload" id="delivery-payload" style="display:none"></div>
+      <div id="delivery-files" style="margin-top:16px"></div>
       <p style="margin-top:16px"><button class="btn small ghost" id="delivery-copy" type="button" style="display:none">複製交付內容</button></p>
       <p class="sub">Disney+ 用戶請注意：先決定好裝置再首次登入，登入後不要登出、不要換裝置，只能使用指定位置。</p>
     </div>
@@ -1157,7 +1177,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-2</div>
+    <div class="version">v2026.12.14-3</div>
   </div>
 </footer>
 
@@ -1221,6 +1241,40 @@ const CERT_WARN = 'iOS 個人證書綁一台裝置 UDID：證書效期約 330 �
 + '保固期外掉簽需重新購買）。換手機／平板不能用，UDID 填錯生成後不退。'
 + '付款確認後由客服處理交付，請稍候客服通知（非即時交付）。';
 const UDID_SITE = 'https://rm-udid.rmcpmstore.workers.dev/';
+const SIGN_TOOL_LABELS = { 'quanneng': '全能簽', 'wanneng': '萬能簽', 'gbox': 'GBox',
+'rm-sign': 'RM 簽', 'files-only': '只要證書檔案' };
+function currentSignTool() {
+const el = document.querySelector('input[name="sign-tool"]:checked');
+return el ? el.value : '';
+}
+async function downloadDeliveryFile(token, fileId, filename) {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/delivery/' + encodeURIComponent(token) + '/files/' + encodeURIComponent(fileId));
+if (!res.ok) throw new Error('download failed');
+const url = URL.createObjectURL(await res.blob());
+const a = document.createElement('a');
+a.href = url; a.download = filename || 'delivery-file';
+document.body.appendChild(a); a.click(); a.remove();
+setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function deliveryFilesHtml(token, files) {
+if (!token || !Array.isArray(files) || !files.length) return '';
+return '<div class="sub" style="margin:8px 0 4px">交付檔案（可重複下載，請勿外流）：</div>'
++ files.map((f) => '<p style="margin:4px 0"><button class="btn small ghost" type="button"'
++ ' data-delivery-file="' + escHtml(f.id) + '" data-delivery-token="' + escHtml(token)
++ '" data-delivery-filename="' + escHtml(f.filename) + '">下載 '
++ escHtml(f.filename) + '（' + Math.max(1, Math.round((f.size || 0) / 1024)) + ' KB）</button></p>').join('');
+}
+document.addEventListener('click', async (ev) => {
+const btn = ev.target.closest ? ev.target.closest('[data-delivery-file]') : null;
+if (!btn) return;
+btn.disabled = true;
+try {
+await downloadDeliveryFile(btn.dataset.deliveryToken, btn.dataset.deliveryFile,
+btn.dataset.deliveryFilename);
+} catch { alert('檔案下載失敗，請稍後再試或聯絡客服。'); }
+btn.disabled = false;
+});
 function normalizeUdid(value) {
 const v = String(value || '').trim().toUpperCase();
 if (/^[0-9A-F]{8}-[0-9A-F]{16}$/.test(v)) return v;
@@ -1485,6 +1539,7 @@ fulfillment: it.fulfillment || '',
 status: it.status || o.status,
 deliveryToken: it.deliveryToken || it.delivery_token || '',
 deliveryViewed: it.deliveryViewed || it.delivery_viewed,
+deliveryFiles: it.deliveryFiles || [],
 }));
 }
 function orderItemsHtml(o, withDelivery) {
@@ -1498,6 +1553,7 @@ let html = '<div class="order-item"><span><b>' + escHtml(it.productName)
 if (withDelivery && it.deliveryToken) {
 html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
+html += deliveryFilesHtml(it.deliveryToken, it.deliveryFiles);
 }
 return html;
 }).join('') + '</div>';
@@ -2112,6 +2168,16 @@ const warn = $('#checkout-warn');
 const hasCert = lines.some((x) => isCertId(x.productId));
 const udidWrap = $('#co-udid-wrap');
 if (udidWrap) udidWrap.style.display = hasCert ? '' : 'none';
+const appleRadio = $('#pay-apple');
+const appleOpt = $('#pay-apple-opt');
+if (appleRadio) {
+appleRadio.disabled = hasCert;
+if (hasCert && appleRadio.checked) {
+const bankRadio = document.querySelector('input[name="pay"][value="bank"]');
+if (bankRadio) bankRadio.checked = true;
+}
+}
+if (appleOpt) appleOpt.style.opacity = hasCert ? '.45' : '';
 if (hasCert && pendingUdid) {
 const udidInput = $('#co-udid');
 if (udidInput && !udidInput.value) udidInput.value = pendingUdid;
@@ -2268,6 +2334,18 @@ return;
 }
 $('#co-udid').value = orderUdid;
 }
+let orderSignTool = '';
+if (lines.some((x) => isCertId(x.productId))) {
+orderSignTool = currentSignTool();
+if (!orderSignTool || !SIGN_TOOL_LABELS[orderSignTool]) {
+showMsg('#checkout-msg', '證書訂單請選擇簽名工具：全能簽／萬能簽／GBox／RM 簽／只要證書檔案。', 'err');
+return;
+}
+if (paymentMethod !== 'bank') {
+showMsg('#checkout-msg', '證書商品僅接受銀行匯款，不接受 Apple 點數付款，請改選銀行匯款。', 'err');
+return;
+}
+}
 if (lines.some((x) => !x.product)) {
 showMsg('#checkout-msg', '商品資料載入中，請稍後再試。', 'err');
 return;
@@ -2305,7 +2383,7 @@ productName: x.product.name, variantLabel: x.product.variant,
 qty: x.qty, unitPriceTwd: effectivePrice(x.product),
 fulfillment: x.product.fulfillment, status: 'pending',
 })),
-email, paymentMethod, udid: orderUdid || '', totalTwd: total, subtotalTwd: subtotal,
+email, paymentMethod, udid: orderUdid || '', signTool: orderSignTool || '', totalTwd: total, subtotalTwd: subtotal,
 memberDiscountTwd: 0, couponDiscountTwd: 0, couponCode: appliedCoupon || '',
 status: 'pending',
 };
@@ -2330,6 +2408,7 @@ body: JSON.stringify({
 items: lines.map((x) => ({ productId: x.productId, qty: x.qty })),
 email, contact, paymentMethod,
 udid: orderUdid || undefined,
+signTool: orderSignTool || undefined,
 couponCode: appliedCoupon || undefined,
 }),
 });
@@ -2731,6 +2810,8 @@ const payloadEl = $('#delivery-payload');
 const copyBtn = $('#delivery-copy');
 payloadEl.style.display = 'none';
 copyBtn.style.display = 'none';
+const filesEl = $('#delivery-files');
+if (filesEl) filesEl.innerHTML = '';
 
 if (demoMode || token.startsWith('DEMO')) {
 const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
@@ -2769,9 +2850,12 @@ const productLabel = data.productName
 : (p ? p.name + '・' + p.variant : '');
 const body = typeof data.payload === 'string'
 ? data.payload : JSON.stringify(data.payload, null, 2);
-payloadEl.textContent = (productLabel ? '商品：' + productLabel + '\n' : '') + body;
-payloadEl.style.display = '';
-copyBtn.style.display = '';
+const toolLabel = data.signToolLabel || SIGN_TOOL_LABELS[data.signTool] || '';
+payloadEl.textContent = (productLabel ? '商品：' + productLabel + '\n' : '')
++ (toolLabel ? '簽名工具：' + toolLabel + '\n' : '') + body;
+payloadEl.style.display = body ? '' : 'none';
+copyBtn.style.display = body ? '' : 'none';
+if (filesEl) filesEl.innerHTML = deliveryFilesHtml(token, data.files || []);
 $('#delivery-msg').className = 'msg';
 } catch {
 showMsg('#delivery-msg', '連不上商店伺服器，交付連結尚未被使用，請稍後重新整理再試。', 'err');
@@ -3167,6 +3251,20 @@ const pendingMade = madeItems.filter((it) => it.status !== 'delivered');
 const fulfillTargets = o.status === 'procuring'
 ? (procuringItems.length ? procuringItems
 : (pendingMade.length ? pendingMade : [null])) : [];
+const deliveryFiles = o.deliveryFiles || [];
+const filesForItem = (itemId) => deliveryFiles.filter((f) =>
+!f.orderItemId || !itemId || f.orderItemId === itemId);
+const fileBoxHtml = (itemId) => '<div style="margin-top:10px">'
++ '<div class="sub">交付檔案（p12／mobileprovision／zip／txt，單檔 5MB 內，加密私有儲存，客人以交付連結下載；文字與檔案可並存：選工具貼安裝連結、只要證書上傳檔案並在文字寫密碼）</div>'
++ filesForItem(itemId).map((f) => '<p style="margin:6px 0"><b>' + escHtml(f.filename)
++ '</b>（' + Math.max(1, Math.round((f.size || 0) / 1024)) + ' KB） '
++ '<button class="btn small danger" type="button" data-delivery-file-delete="'
++ escHtml(f.id) + '">刪除檔案</button></p>').join('')
++ '<input type="file" accept=".p12,.mobileprovision,.zip,.txt" data-delivery-file-input="'
++ escHtml(o.id) + '" data-delivery-file-item="' + escHtml(itemId) + '"> '
++ '<button class="btn small ghost" type="button" data-delivery-file-upload="'
++ escHtml(o.id) + '" data-delivery-file-item="' + escHtml(itemId)
++ '">上傳交付檔案</button></div>';
 const fulfillHtml = fulfillTargets.map((it) => {
 const itemId = it ? it.id : '';
 const label = it
@@ -3175,7 +3273,8 @@ const label = it
 : '交付內容（處理完成後貼上，客人以交付連結領取）';
 return '<div class="fulfill-box"><label>' + escHtml(label) + '</label>'
 + '<textarea data-fulfill-text="' + escHtml(o.id) + '" data-fulfill-item="'
-+ escHtml(itemId) + '" placeholder="例：帳號／登入資訊／指定位置／領取驗證碼方式等"></textarea>'
++ escHtml(itemId) + '" placeholder="例：安裝連結／證書密碼／帳號登入資訊（已上傳交付檔案時可留空）"></textarea>'
++ fileBoxHtml(itemId)
 + '<div class="admin-actions"><button class="btn small" data-admin-fulfill="'
 + escHtml(o.id) + '" data-order-item-id="' + escHtml(itemId)
 + '" type="button">送出交付內容</button>'
@@ -3193,10 +3292,16 @@ return '<div class="admin-order">'
 + '<br>Email：' + escHtml(o.email)
 + (o.udid ? '<br>UDID：<b>' + escHtml(o.udid) + '</b> <button class="btn small ghost" data-copy-udid="'
 + escHtml(o.udid) + '" type="button">複製 UDID</button>' : '')
++ ((o.signTool || o.sign_tool) ? '<br>簽名工具：<b style="font-size:1.1em">'
++ escHtml(o.signToolLabel || SIGN_TOOL_LABELS[o.signTool || o.sign_tool] || (o.signTool || o.sign_tool))
++ '</b>' : '')
 + '<br>' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>'
 + orderDiscountsHtml(o) + orderItemsHtml(o, false)
 + '<div class="proof">' + proofHtml + '</div>'
 + proofImageHtml + fraudNote + warn + fulfillHtml
++ (o.status === 'delivered' && madeToOrder
+? '<div class="fulfill-box"><label>交付檔案管理（已交付，可新增／刪除／取代，客人重新開啟交付頁即可下載）</label>'
++ fileBoxHtml('') + '</div>' : '')
 + (canAct
 ? '<div class="admin-actions"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button>'
 + '<button class="btn small danger" data-admin-reject="' + escHtml(o.id) + '" type="button">取消／拒絕</button></div>'
@@ -3229,6 +3334,11 @@ adminFulfill(btn.dataset.adminFulfill, btn.dataset.orderItemId || '')));
 $$('[data-admin-block]').forEach((btn) =>
 btn.addEventListener('click', () =>
 blockCustomer(btn.dataset.adminBlock, btn.dataset.adminBlockUid || '')));
+$$('[data-delivery-file-upload]').forEach((btn) =>
+btn.addEventListener('click', () =>
+adminUploadDeliveryFile(btn.dataset.deliveryFileUpload, btn.dataset.deliveryFileItem || '')));
+$$('[data-delivery-file-delete]').forEach((btn) =>
+btn.addEventListener('click', () => adminDeleteDeliveryFile(btn.dataset.deliveryFileDelete)));
 $$('[data-copy-udid]').forEach((btn) =>
 btn.addEventListener('click', async () => {
 try { await navigator.clipboard.writeText(btn.dataset.copyUdid); } catch { /* ignore */ }
@@ -3296,11 +3406,49 @@ showMsg('#admin-msg', '連不上商店伺服器。', 'err');
 }
 }
 
+async function adminUploadDeliveryFile(orderId, orderItemId) {
+const input = $$('[data-delivery-file-input="' + orderId + '"]')
+.find((el) => (el.dataset.deliveryFileItem || '') === (orderItemId || ''));
+const file = input && input.files && input.files[0];
+if (!file) { showMsg('#admin-msg', '請先選擇交付檔案（p12／mobileprovision／zip／txt，5MB 內）。', 'err'); return; }
+if (demoMode) { showMsg('#admin-msg', '示範模式：交付檔案上傳為模擬。', 'info'); return; }
+const form = new FormData();
+form.append('file', file);
+if (orderItemId) form.append('orderItemId', orderItemId);
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/orders/' + encodeURIComponent(orderId) + '/delivery-files', {
+method: 'POST', headers: await adminHeaders(), body: form,
+});
+const data = await res.json().catch(() => ({}));
+if (!res.ok) throw new Error(data.message || '上傳失敗，請稍後再試。');
+showMsg('#admin-msg', '交付檔案已上傳：' + ((data.file && data.file.filename) || file.name)
++ '。送出交付內容（或已交付）後客人即可下載。', 'ok');
+await loadAdminOrders();
+} catch (err) { showMsg('#admin-msg', (err && err.message) || '上傳失敗。', 'err'); }
+}
+async function adminDeleteDeliveryFile(fileId) {
+if (demoMode) return;
+if (!confirm('確定刪除這個交付檔案？客人將無法再下載。')) return;
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
++ '/api/admin/delivery-files/' + encodeURIComponent(fileId), {
+method: 'DELETE', headers: await adminHeaders(),
+});
+if (!res.ok) throw new Error('delete failed');
+showMsg('#admin-msg', '交付檔案已刪除。', 'ok');
+await loadAdminOrders();
+} catch { showMsg('#admin-msg', '刪除交付檔案失敗，請稍後再試。', 'err'); }
+}
 async function adminFulfill(orderId, orderItemId) {
 const ta = $$('[data-fulfill-text="' + orderId + '"]')
 .find((el) => (el.dataset.fulfillItem || '') === (orderItemId || ''));
 const payload = ta ? ta.value.trim() : '';
-if (!payload) { showMsg('#admin-msg', '請先填寫交付內容。', 'err'); return; }
+const box = ta ? ta.closest('.fulfill-box') : null;
+const hasUploadedFile = Boolean(box && box.querySelector('[data-delivery-file-delete]'));
+if (!payload && !hasUploadedFile) {
+showMsg('#admin-msg', '請先填寫交付內容，或先上傳交付檔案。', 'err'); return;
+}
 if (demoMode) {
 const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
 if (demo && demo.id === orderId) {
@@ -3998,6 +4146,7 @@ checkoutFromCart,
 email: $('#co-email') ? $('#co-email').value : '',
 contact: $('#co-contact') ? $('#co-contact').value : '',
 paymentMethod: currentPaymentMethod(),
+signTool: currentSignTool(),
 couponCode: $('#coupon-code') ? $('#coupon-code').value : '',
 agree: $('#co-agree') ? $('#co-agree').checked : false,
 savedAt: Date.now(),
@@ -4030,6 +4179,10 @@ if ($('#co-contact') && saved.contact) $('#co-contact').value = saved.contact;
 if (saved.paymentMethod) {
 const radio = document.querySelector('input[name="pay"][value="' + saved.paymentMethod + '"]');
 if (radio) radio.checked = true;
+}
+if (saved.signTool) {
+const toolRadio = document.querySelector('input[name="sign-tool"][value="' + saved.signTool + '"]');
+if (toolRadio) toolRadio.checked = true;
 }
 if ($('#coupon-code') && saved.couponCode) {
 $('#coupon-code').value = saved.couponCode;
