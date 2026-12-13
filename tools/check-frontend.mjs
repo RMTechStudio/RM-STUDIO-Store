@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-1',
+  'v2026.12.14-2',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -45,6 +45,11 @@ const required = [
   'rm-checkout-udid-return', 'restoreCheckoutFromUdid', 'goGetUdid',
   'https://rm-udid.rmcpmstore.workers.dev/', 'data-copy-udid', '複製 UDID',
   'renderCertPlans', 'selectCertPlan', 'CERT_PLANS',
+  // v2026.12.14-2: 分享商品連結
+  'data-share="cpm2-300"', 'data-share="cpm2-500"', 'id="disney-share"',
+  'id="cert-iphone-share"', 'id="cert-ipad-share"', 'data-share="',
+  'shareProduct', 'productShareUrl', 'applySharedProduct', 'navigator.share',
+  '連結已複製', 'share-highlight', 'share-toast', '?p=', '請手動複製商品連結',
   'logo.png', 'rel="icon"', 'nav-admin', '/api/admin/me', 'adminHeaders',
   '管理員帳號登入', 'card-media', 'statusPill',
   '登入／註冊', '使用 Google 登入', 'Email 註冊', '忘記密碼', '我的訂單',
