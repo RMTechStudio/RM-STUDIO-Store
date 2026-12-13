@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   handleRequest, isCertProductId, newebpayEncrypt, newebpayTradeSha,
-  normalizeUdid, parseBulkInventory,
+  normalizeSignTool, normalizeUdid, parseBulkInventory, sanitizeDeliveryFilename,
   telegramWebhookSecret, verifyFirebaseIdToken,
 } from '../src/index.js';
 
@@ -60,6 +60,7 @@ class FakeD1 {
     this.orders = [];
     this.deliveries = [];
     this.proofUploads = [];
+    this.deliveryFiles = [];
     this.orderItems = [];
     this.coupons = [];
     this.couponRedemptions = [];
@@ -371,7 +372,7 @@ class FakeD1 {
         payment_proof_enc: null, payment_proof_iv: null, proof_submitted_at: null,
         created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
         user_uid: p[13] ?? null, subtotal_twd: p[14], member_discount_twd: p[15],
-        coupon_discount_twd: p[16], coupon_code: p[17], udid: p[18] ?? null,
+        coupon_discount_twd: p[16], coupon_code: p[17], udid: p[18] ?? null, sign_tool: p[19] ?? null,
       });
       return 1;
     }
@@ -600,7 +601,7 @@ class FakeD1 {
         merchant_order_no: p[9], delivery_token_hash: null,
         payment_proof_enc: null, payment_proof_iv: null, proof_submitted_at: null,
         created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
-        user_uid: p[13] ?? null, udid: p[14] ?? null, proof_submit_count: 0, proof_upload_count: 0,
+        user_uid: p[13] ?? null, udid: p[14] ?? null, sign_tool: p[15] ?? null, proof_submit_count: 0, proof_upload_count: 0,
       });
       return 1;
     }
@@ -754,6 +755,28 @@ class FakeD1 {
       const d = del.find((x) => x.id === p[1]);
       if (!d || d.viewed_at) return 0;
       d.viewed_at = p[0];
+      return 1;
+    }
+    if (sql.includes('/*delivery-by-token*/')) {
+      return del.find((d) => d.token_hash === p[0]) || null;
+    }
+    if (sql.includes('/*delivery-files-list*/')) {
+      return this.deliveryFiles.filter((f) => f.order_id === p[0])
+        .map((f) => ({ ...f }));
+    }
+    if (sql.includes('/*delivery-file-insert*/')) {
+      this.deliveryFiles.push({ id: p[0], order_id: p[1], order_item_id: p[2],
+        filename: p[3], ext: p[4], content_type: p[5], size: p[6],
+        storage_key: p[7], iv: p[8], created_at: p[9] });
+      return 1;
+    }
+    if (sql.includes('/*delivery-file-one*/') || sql.includes('/*delivery-file-del-one*/')) {
+      return this.deliveryFiles.find((f) => f.id === p[0]) || null;
+    }
+    if (sql.includes('/*delivery-file-delete*/')) {
+      const i = this.deliveryFiles.findIndex((f) => f.id === p[0]);
+      if (i < 0) return 0;
+      this.deliveryFiles.splice(i, 1);
       return 1;
     }
     throw new Error(`FakeD1: unhandled SQL: ${sql}`);
@@ -2755,7 +2778,7 @@ test('cert: order requires valid UDID, stores normalized, admin/my-orders see it
 
   const ok = await userReq(env, '/api/orders', { body: {
     items: [{ productId: 'cert-iphone-180', qty: 1 }], paymentMethod: 'bank',
-    udid: '00008110-001a2b3c4d5e6f70',
+    udid: '00008110-001a2b3c4d5e6f70', signTool: 'rm-sign',
   } });
   assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
   assert.equal(ok.data.order.totalTwd, 299);
@@ -2794,4 +2817,171 @@ test('cert: six products listed with prices; non-cert order ignores UDID', async
   } });
   assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
   assert.equal(env.DB.orders[0].udid, null, 'non-cert order must not store UDID');
+});
+
+
+// ------------------------------------------------- v2026.12.14-3 簽名工具/匯款限制/交付檔案
+test('cert: sign tool required + valid values; Apple points rejected incl. mixed cart', async () => {
+  assert.equal(normalizeSignTool('quanneng'), 'quanneng');
+  assert.equal(normalizeSignTool('files-only'), 'files-only');
+  assert.equal(normalizeSignTool('esign'), null);
+  assert.equal(normalizeSignTool(''), null);
+  const env = makeEnv();
+  const base = { items: [{ productId: 'cert-iphone-35', qty: 1 }],
+    udid: '00008110-001A2B3C4D5E6F70' };
+  const missing = await userReq(env, '/api/orders', { body: { ...base, paymentMethod: 'bank' } });
+  assert.equal(missing.res.status, 400);
+  assert.equal(missing.data.error, 'invalid_sign_tool');
+  assert.match(missing.data.message, /簽名工具/);
+  const bad = await userReq(env, '/api/orders', { body: { ...base, paymentMethod: 'bank', signTool: 'esign' } });
+  assert.equal(bad.res.status, 400);
+  assert.equal(bad.data.error, 'invalid_sign_tool');
+  const apple = await userReq(env, '/api/orders', { body: { ...base, paymentMethod: 'apple', signTool: 'gbox' } });
+  assert.equal(apple.res.status, 400);
+  assert.equal(apple.data.error, 'cert_bank_only');
+  assert.match(apple.data.message, /僅接受銀行匯款/);
+  assert.match(apple.data.message, /Apple 點數/);
+  await addInventory(env, 'cpm2-500', { account: 'a1', password: 'p1' });
+  const mixed = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-ipad-20', qty: 1 }, { productId: 'cpm2-500', qty: 1 }],
+    paymentMethod: 'apple', udid: '00008110-001A2B3C4D5E6F70', signTool: 'wanneng' } });
+  assert.equal(mixed.res.status, 400);
+  assert.equal(mixed.data.error, 'cert_bank_only');
+  assert.equal(env.DB.orders.length, 0);
+  const ok = await userReq(env, '/api/orders', { body: { ...base, paymentMethod: 'bank', signTool: 'quanneng' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.signTool, 'quanneng');
+  assert.equal(ok.data.order.signToolLabel, '全能簽');
+  assert.equal(env.DB.orders[0].sign_tool, 'quanneng');
+  const admin = await adminReq11(env, '/api/admin/orders');
+  assert.equal(admin.data.orders[0].signTool, 'quanneng');
+  assert.equal(admin.data.orders[0].signToolLabel, '全能簽');
+  const mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  assert.equal(mine.data.orders[0].signTool, 'quanneng');
+  const pub = await (await handleRequest(
+    req(`/api/orders/${ok.data.order.id}/status?email=buyer@example.test`), env, NOW)).json();
+  assert.equal(pub.order.signTool, undefined, 'id+email must not reveal sign tool');
+});
+
+test('non-cert order still allows Apple points and ignores signTool', async () => {
+  const env = makeEnv();
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'apple', signTool: 'gbox' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(env.DB.orders[0].sign_tool, null);
+});
+
+test('delivery files: sanitize filename whitelist', () => {
+  assert.deepEqual(sanitizeDeliveryFilename('../../etc/cert.p12'),
+    { filename: 'cert.p12', ext: 'p12', contentType: 'application/x-pkcs12' });
+  assert.equal(sanitizeDeliveryFilename('a.mobileprovision').ext, 'mobileprovision');
+  assert.equal(sanitizeDeliveryFilename('evil.exe'), null);
+  assert.equal(sanitizeDeliveryFilename('noext'), null);
+  assert.equal(sanitizeDeliveryFilename('.p12'), null);
+});
+
+test('delivery files: admin upload encrypted, buyer downloads with token, auth/ext/size enforced, delete', async () => {
+  const env = makeEnv();
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-iphone-180', qty: 1 }], paymentMethod: 'bank',
+    udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  const orderId = ok.data.order.id;
+  const upload = async (name, bytes, auth = true) => {
+    const form = new FormData();
+    form.append('file', new File([bytes], name));
+    const res = await handleRequest(new Request(
+      `https://api.example.test/api/admin/orders/${orderId}/delivery-files`, {
+        method: 'POST', body: form,
+        headers: auth ? { authorization: `Bearer ${env.ADMIN_TOKEN}` } : {},
+      }), env, NOW);
+    return { res, data: await res.json().catch(() => ({})) };
+  };
+  // not yet procuring -> 409
+  const early = await upload('cert.p12', new Uint8Array([1, 2, 3]));
+  assert.equal(early.res.status, 409);
+  // confirm payment -> procuring
+  await submitProof(env, ok.data.order, { method: 'bank', payerName: 'T',
+    lastFive: '12345', amount: 299, paidAtText: 'now' }, 'buyer@example.test', NOW, ok.data.payment.orderToken);
+  const confirm = await adminReq11(env, `/api/admin/orders/${orderId}/confirm`, { method: 'POST' });
+  assert.equal(confirm.res.status, 200, JSON.stringify(confirm.data));
+  assert.equal(env.DB.orders[0].status, 'procuring');
+  // no admin auth -> 401
+  const noAuth = await upload('cert.p12', new Uint8Array([1]), false);
+  assert.equal(noAuth.res.status, 401);
+  // bad ext -> 400, too large -> 413
+  const badExt = await upload('evil.exe', new Uint8Array([1]));
+  assert.equal(badExt.res.status, 400);
+  assert.equal(badExt.data.error, 'invalid_file_type');
+  const big = await upload('big.zip', new Uint8Array(5 * 1024 * 1024 + 1));
+  assert.equal(big.res.status, 413);
+  // upload p12 + mobileprovision (path traversal name sanitized)
+  const secret = new TextEncoder().encode('FAKE-P12-BYTES');
+  const up1 = await upload('../cert.p12', secret);
+  assert.equal(up1.res.status, 201, JSON.stringify(up1.data));
+  assert.equal(up1.data.file.filename, 'cert.p12');
+  const up2 = await upload('profile.mobileprovision', new TextEncoder().encode('FAKE-PROFILE'));
+  assert.equal(up2.res.status, 201);
+  // stored encrypted: KV bytes must not contain plaintext
+  const stored = [...env.PROOFS.objects.values()]
+    .map((o) => new TextDecoder().decode(o.bytes)).join('');
+  assert.ok(!stored.includes('FAKE-P12-BYTES'), 'delivery file must be encrypted at rest');
+  // fulfill with files only (text = password note)
+  const fulfill = await adminReq11(env, `/api/admin/orders/${orderId}/fulfill`, {
+    method: 'POST', body: { payload: '證書密碼：test-pw' } });
+  assert.equal(fulfill.res.status, 200, JSON.stringify(fulfill.data));
+  const mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  const item = mine.data.orders[0].items[0];
+  assert.equal(item.deliveryFiles.length, 2);
+  const token = item.deliveryToken;
+  assert.ok(token);
+  const delivery = await (await handleRequest(
+    req(`/api/delivery/${encodeURIComponent(token)}`), env, NOW)).json();
+  assert.equal(delivery.signTool, 'files-only');
+  assert.equal(delivery.files.length, 2);
+  // download with token: exact bytes + safe disposition
+  const dl = await handleRequest(req(
+    `/api/delivery/${encodeURIComponent(token)}/files/${up1.data.file.id}`), env, NOW);
+  assert.equal(dl.status, 200);
+  assert.deepEqual(new Uint8Array(await dl.arrayBuffer()), secret);
+  assert.match(dl.headers.get('content-disposition'), /attachment; filename="cert\.p12"/);
+  // wrong token -> 404; repeat download ok
+  const wrong = await handleRequest(req(
+    `/api/delivery/deadbeef/files/${up1.data.file.id}`), env, NOW);
+  assert.equal(wrong.status, 404);
+  const again = await handleRequest(req(
+    `/api/delivery/${encodeURIComponent(token)}/files/${up1.data.file.id}`), env, NOW);
+  assert.equal(again.status, 200);
+  // admin delete -> download 404
+  const del = await adminReq11(env, `/api/admin/delivery-files/${up1.data.file.id}`,
+    { method: 'DELETE' });
+  assert.equal(del.res.status, 200);
+  const gone = await handleRequest(req(
+    `/api/delivery/${encodeURIComponent(token)}/files/${up1.data.file.id}`), env, NOW);
+  assert.equal(gone.status, 404);
+});
+
+test('delivery files: fulfill with files only and empty text delivers', async () => {
+  const env = makeEnv();
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-ipad-20', qty: 1 }], paymentMethod: 'bank',
+    udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' } });
+  const orderId = ok.data.order.id;
+  await submitProof(env, ok.data.order, { method: 'bank', payerName: 'T',
+    lastFive: '12345', amount: 149, paidAtText: 'now' }, 'buyer@example.test', NOW, ok.data.payment.orderToken);
+  await adminReq11(env, `/api/admin/orders/${orderId}/confirm`, { method: 'POST' });
+  const empty = await adminReq11(env, `/api/admin/orders/${orderId}/fulfill`, {
+    method: 'POST', body: { payload: '' } });
+  assert.equal(empty.res.status, 400);
+  const form = new FormData();
+  form.append('file', new File([new Uint8Array([9, 9])], 'cert.zip'));
+  const up = await handleRequest(new Request(
+    `https://api.example.test/api/admin/orders/${orderId}/delivery-files`, {
+      method: 'POST', body: form,
+      headers: { authorization: `Bearer ${env.ADMIN_TOKEN}` } }), env, NOW);
+  assert.equal(up.status, 201);
+  const fulfill = await adminReq11(env, `/api/admin/orders/${orderId}/fulfill`, {
+    method: 'POST', body: { payload: '' } });
+  assert.equal(fulfill.res.status, 200, JSON.stringify(fulfill.data));
+  assert.equal(env.DB.orders[0].status, 'delivered');
 });
