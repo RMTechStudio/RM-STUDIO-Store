@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.13-3)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-1)
 //
 // Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -76,7 +76,21 @@ const APPLE_POINTS_DEFAULT_INFO =
 function isMadeToOrder(productOrOrder) {
   if (!productOrOrder) return false;
   if (productOrOrder.fulfillment) return productOrOrder.fulfillment === 'made_to_order';
-  return String(productOrOrder.product_id || productOrOrder.id || '').startsWith('disney-');
+  const id = String(productOrOrder.product_id || productOrOrder.id || '');
+  return id.startsWith('disney-') || id.startsWith('cert-');
+}
+
+// iOS 個人證書品項（cert-iphone-* / cert-ipad-*）：下單必填裝置 UDID，
+// 證書綁該 UDID 生成。UDID 只存訂單、只給本人與後台，公開 API 不揭露。
+export function isCertProductId(id) {
+  return String(id || '').startsWith('cert-');
+}
+// 新式 0000XXXX-XXXXXXXXXXXXXXXX（8-16 hex）或舊式 40 hex；正規化大寫。
+export function normalizeUdid(value) {
+  const v = String(value || '').trim().toUpperCase();
+  if (/^[0-9A-F]{8}-[0-9A-F]{16}$/.test(v)) return v;
+  if (/^[0-9A-F]{40}$/.test(v)) return v;
+  return null;
 }
 
 // ---------------------------------------------------------------- utilities
@@ -564,7 +578,7 @@ async function handleMyOrders(env, request, now) {
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
             o.amount_twd, o.status, o.created_at, o.expires_at,
-            o.merchant_order_no,
+            o.merchant_order_no, o.udid,
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -587,6 +601,7 @@ async function handleMyOrders(env, request, now) {
       couponDiscountTwd: o.coupon_discount_twd ?? 0,
       couponCode: o.coupon_code ?? null,
       merchantOrderNo: o.merchant_order_no || null,
+      udid: o.udid || null,
       status: o.status,
       createdAt: o.created_at,
       expiresAt: o.expires_at,
@@ -789,6 +804,7 @@ function orderNotifyLines(env, order, itemsText) {
     itemsText ? `商品：${itemsText}` : '',
     `金額：NT$${order.total_twd}`,
     `購買者：${order.email}`,
+    order.udid ? `UDID：${order.udid}` : '',
     `狀態：${order.status}`,
     adminLink(env) ? `後台：${adminLink(env)}` : '',
   ];
@@ -1156,6 +1172,14 @@ async function createOrder(env, body, now, user) {
   const priced = await priceCart(env, user, itemsInput, body.couponCode, now);
   if (priced.error) return priced.error;
 
+  // 證書品項必填 UDID（綁裝置生成，填錯生成後不退）；非證書訂單不存 UDID。
+  const hasCert = priced.lines.some((l) => isCertProductId(l.product.id));
+  const udid = hasCert ? normalizeUdid(body.udid) : null;
+  if (hasCert && !udid) {
+    return json({ error: 'invalid_udid',
+      message: '證書訂單需要填寫正確的 UDID：請按「自動取得 UDID」安裝描述檔自動填入，或手動貼上（格式如 00008110-001A2B3C4D5E6F70）。UDID 填錯生成後不退，請確認是這台裝置的 UDID。' }, 400);
+  }
+
   const reserveMinutes = Number(env.RESERVE_MINUTES || DEFAULT_RESERVE_MINUTES);
   const expiresAt = now + reserveMinutes * 60 * 1000;
   const orderId = crypto.randomUUID();
@@ -1203,6 +1227,7 @@ async function createOrder(env, body, now, user) {
     status: 'pending',
     user_uid: user.uid,
     merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
+    udid,
     created_at: now,
     expires_at: expiresAt,
   };
@@ -1214,26 +1239,26 @@ async function createOrder(env, body, now, user) {
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          /*order-insert-v11*/`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
         order.order_token_hash, order.user_uid, priced.subtotal,
         priced.memberDiscount, priced.couponDiscount,
-        priced.coupon ? priced.coupon.code : null).run();
+        priced.coupon ? priced.coupon.code : null, order.udid).run();
     } else {
       await env.DB.prepare(
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            user_uid, udid)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
-        order.order_token_hash, order.user_uid).run();
+        order.order_token_hash, order.user_uid, order.udid).run();
     }
   } catch (err) {
     await releaseAll();
@@ -1333,6 +1358,7 @@ async function createOrder(env, body, now, user) {
       totalTwd: order.total_twd,
       status: order.status,
       merchantOrderNo: order.merchant_order_no,
+      udid: order.udid,
       fulfillment: anyMadeToOrder && priced.lines.length === 1 ? 'made_to_order' : 'stock',
       expiresAt,
       items: priced.lines.map((l) => ({
@@ -2042,6 +2068,8 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
     if (hasDelivery) out.deliveryRequiresLogin = true;
   }
   if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
+  // UDID 是裝置識別：只有持 orderToken 或本人登入才回傳，id+email 不給。
+  if (canRevealDelivery) out.udid = order.udid || null;
   return json({ order: out });
 }
 
@@ -3044,7 +3072,7 @@ async function handleAdmin(env, request, path, now) {
     const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
     const { results } = await env.DB.prepare(
       `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
-              status, merchant_order_no, created_at, paid_at,
+              status, merchant_order_no, created_at, paid_at, udid,
               payment_proof_enc, payment_proof_iv, proof_submitted_at
          FROM orders ORDER BY created_at DESC LIMIT ?`
     ).bind(limit).all();
@@ -3094,7 +3122,7 @@ async function handleAdmin(env, request, path, now) {
     const { results } = await env.DB.prepare(
       `SELECT o.id, o.product_id, o.email, o.contact, o.payment_method,
               o.amount_twd, o.fee_twd, o.total_twd, o.status,
-              o.merchant_order_no, o.created_at, o.proof_submitted_at,
+              o.merchant_order_no, o.created_at, o.proof_submitted_at, o.udid,
               o.paid_at, o.payment_proof_enc, o.payment_proof_iv,
               d.id AS delivery_id, d.inventory_item_id, d.viewed_at,
               d.created_at AS delivered_at
@@ -3119,7 +3147,7 @@ async function handleAdmin(env, request, path, now) {
         'total_twd', 'status', 'merchant_order_no', 'created_at',
         'proof_submitted_at', 'paid_at', 'proof_payer_name', 'proof_last_five',
         'proof_amount', 'proof_paid_at_text', 'proof_serial', 'proof_serials', 'proof_apple_total',
-        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at'];
+        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at', 'udid'];
       const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
       const lines = [cols.join(',')];
       for (const r of records) {
@@ -3130,7 +3158,7 @@ async function handleAdmin(env, request, path, now) {
           r.proof?.paidAtText, r.proof?.serial,
           (r.proof?.entries || []).map((e) => `${e.serial} (${e.amount})`).join(' | '),
           r.proof?.totalAmount, r.delivery_id,
-          r.inventory_item_id, r.delivered_at, r.viewed_at,
+          r.inventory_item_id, r.delivered_at, r.viewed_at, r.udid,
         ].map(esc).join(','));
       }
       return new Response(lines.join('\n'), {
