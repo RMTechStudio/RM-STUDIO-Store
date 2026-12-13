@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-5',
+  'v2026.12.14-6',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -136,6 +136,9 @@ const required = [
   'openProofReport', 'proofReportButtonHtml', 'data-report-proof',
   '回報付款／上傳付款證明', 'canReportProof', 'paymentInstructions',
   '請登入下單帳號後至', 'proofImageExtOk',
+  // v2026.12.14-6: 回報付款跳錯頁修復（hashchange 第二次 route 重置證明表單）
+  'proofReportActive', 'if (proofReportActive) return;',
+  "if (view !== 'checkout') proofReportActive = false;",
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
@@ -160,6 +163,9 @@ const fixedWidths = [...html.matchAll(/(?:^|[;{]\s*)width:\s*(\d{3,})px/g)]
   .map((m) => Number(m[1])).filter((w) => w > 400);
 check('no fixed widths > 400px', fixedWidths.length === 0, fixedWidths.join(', '));
 
+check('openProofReport sets proofReportActive before hash change (no checkout reset)',
+  /proofReportActive = true;[^}]*location\.hash = '#\/checkout';\s*route\(\);\s*showPaymentInstructions/.test(html)
+  && (html.match(/proofReportActive = false;/g) || []).length >= 3);
 check('disney plan selector has descendant space (blue frame moves)',
   html.includes("$$('#disney-plans .plan')") && !html.includes("$$('#disney-plans.plan')")
   && html.includes('btn.dataset.planId = id'));
