@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-3',
+  'v2026.12.14-4',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -111,7 +111,7 @@ const required = [
   'admin-panel-blacklist', 'data-admin-tab="blacklist"', '黑名單',
   '/api/admin/blacklist', '封鎖此客人', 'data-admin-block', '加入黑名單', '移除黑名單',
   '此帳號已被限制下單', 'loadAdminBlacklist', 'blockCustomer',
-  // v2026.12.14-3: 簽名工具選擇 + 證書僅匯款 + 交付檔案
+  // v2026.12.14-4: 簽名工具選擇 + 證書僅匯款 + 交付檔案
   '簽名工具（必選）', 'name="sign-tool"', 'value="quanneng"', 'value="wanneng"',
   'value="gbox"', 'value="rm-sign"', 'value="files-only"',
   '全能簽', '萬能簽', 'GBox', 'RM 簽', '只要證書檔案',
@@ -122,6 +122,13 @@ const required = [
   'data-delivery-file-upload', 'data-delivery-file-delete', 'adminUploadDeliveryFile',
   'adminDeleteDeliveryFile', '/delivery-files', '上傳交付檔案', '刪除檔案',
   'accept=".p12,.mobileprovision,.zip,.txt"', '交付檔案（可重複下載',
+  'type="file" multiple accept=', '可一次選多個', '上傳中 ', '交付檔案上傳完成：成功 ',
+  // 證書密碼固定說明（只證書訂單顯示，後台提示不用另外填）
+  '匯入 p12 證書時，密碼是 1', 'CERT_PASSWORD_NOTE', 'certPasswordHtml',
+  'data-copy-cert-password', '複製密碼', 'delivery-cert-password',
+  'isCertId(it.productId)) html += certPasswordHtml()',
+  'isCertId(data.productId)) certPwEl.innerHTML = certPasswordHtml()',
+  'p12 密碼已自動向客人說明', '不用另外填',
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
