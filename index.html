@@ -784,6 +784,7 @@ footer a{color:var(--text)}
       <div class="warnbox"><b>這是你購買的帳號資訊。</b>之後可在「我的訂單」隨時回來查看；請勿把本頁連結分享給他人。</div>
       <div class="msg" id="delivery-msg" role="alert"></div>
       <div class="payload" id="delivery-payload" style="display:none"></div>
+      <div id="delivery-cert-password"></div>
       <div id="delivery-files" style="margin-top:16px"></div>
       <p style="margin-top:16px"><button class="btn small ghost" id="delivery-copy" type="button" style="display:none">複製交付內容</button></p>
       <p class="sub">Disney+ 用戶請注意：先決定好裝置再首次登入，登入後不要登出、不要換裝置，只能使用指定位置。</p>
@@ -1177,7 +1178,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-3</div>
+    <div class="version">v2026.12.14-4</div>
   </div>
 </footer>
 
@@ -1265,7 +1266,21 @@ return '<div class="sub" style="margin:8px 0 4px">交付檔案（可重複下載
 + '" data-delivery-filename="' + escHtml(f.filename) + '">下載 '
 + escHtml(f.filename) + '（' + Math.max(1, Math.round((f.size || 0) / 1024)) + ' KB）</button></p>').join('');
 }
+// 證書 p12 密碼固定說明（只在證書訂單交付頁／我的訂單顯示，非證書不顯示）
+const CERT_PASSWORD_NOTE = '匯入 p12 證書時，密碼是 1';
+function certPasswordHtml() {
+return '<div class="warnbox" style="margin-top:12px"><b>' + CERT_PASSWORD_NOTE + '</b> '
++ '<button class="btn small ghost" type="button" data-copy-cert-password>複製密碼</button></div>';
+}
 document.addEventListener('click', async (ev) => {
+const pwBtn = ev.target.closest ? ev.target.closest('[data-copy-cert-password]') : null;
+if (pwBtn) {
+try { await navigator.clipboard.writeText('1'); } catch { /* ignore */ }
+const old = pwBtn.textContent;
+pwBtn.textContent = '已複製 ✓';
+setTimeout(() => { pwBtn.textContent = old; }, 1200);
+return;
+}
 const btn = ev.target.closest ? ev.target.closest('[data-delivery-file]') : null;
 if (!btn) return;
 btn.disabled = true;
@@ -1554,6 +1569,7 @@ if (withDelivery && it.deliveryToken) {
 html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 html += deliveryFilesHtml(it.deliveryToken, it.deliveryFiles);
+if (isCertId(it.productId)) html += certPasswordHtml();
 }
 return html;
 }).join('') + '</div>';
@@ -2812,6 +2828,8 @@ payloadEl.style.display = 'none';
 copyBtn.style.display = 'none';
 const filesEl = $('#delivery-files');
 if (filesEl) filesEl.innerHTML = '';
+const certPwEl = $('#delivery-cert-password');
+if (certPwEl) certPwEl.innerHTML = '';
 
 if (demoMode || token.startsWith('DEMO')) {
 const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
@@ -2855,6 +2873,7 @@ payloadEl.textContent = (productLabel ? '商品：' + productLabel + '\n' : '')
 + (toolLabel ? '簽名工具：' + toolLabel + '\n' : '') + body;
 payloadEl.style.display = body ? '' : 'none';
 copyBtn.style.display = body ? '' : 'none';
+if (certPwEl && isCertId(data.productId)) certPwEl.innerHTML = certPasswordHtml();
 if (filesEl) filesEl.innerHTML = deliveryFilesHtml(token, data.files || []);
 $('#delivery-msg').className = 'msg';
 } catch {
@@ -3255,12 +3274,12 @@ const deliveryFiles = o.deliveryFiles || [];
 const filesForItem = (itemId) => deliveryFiles.filter((f) =>
 !f.orderItemId || !itemId || f.orderItemId === itemId);
 const fileBoxHtml = (itemId) => '<div style="margin-top:10px">'
-+ '<div class="sub">交付檔案（p12／mobileprovision／zip／txt，單檔 5MB 內，加密私有儲存，客人以交付連結下載；文字與檔案可並存：選工具貼安裝連結、只要證書上傳檔案並在文字寫密碼）</div>'
++ '<div class="sub">交付檔案（可一次選多個，如 p12＋描述檔分開上傳不用包 zip；p12／mobileprovision／zip／txt，單檔 5MB 內，加密私有儲存，客人以交付連結下載；文字與檔案可並存：選工具貼安裝連結、只要證書上傳檔案；p12 密碼已自動向客人說明，不用另外填）</div>'
 + filesForItem(itemId).map((f) => '<p style="margin:6px 0"><b>' + escHtml(f.filename)
 + '</b>（' + Math.max(1, Math.round((f.size || 0) / 1024)) + ' KB） '
 + '<button class="btn small danger" type="button" data-delivery-file-delete="'
 + escHtml(f.id) + '">刪除檔案</button></p>').join('')
-+ '<input type="file" accept=".p12,.mobileprovision,.zip,.txt" data-delivery-file-input="'
++ '<input type="file" multiple accept=".p12,.mobileprovision,.zip,.txt" data-delivery-file-input="'
 + escHtml(o.id) + '" data-delivery-file-item="' + escHtml(itemId) + '"> '
 + '<button class="btn small ghost" type="button" data-delivery-file-upload="'
 + escHtml(o.id) + '" data-delivery-file-item="' + escHtml(itemId)
@@ -3271,9 +3290,11 @@ const label = it
 ? '交付內容：' + it.productName + (it.variantLabel ? '・' + it.variantLabel : '')
 + ' × ' + it.qty + '（處理完成後貼上，客人以交付連結領取）'
 : '交付內容（處理完成後貼上，客人以交付連結領取）';
-return '<div class="fulfill-box"><label>' + escHtml(label) + '</label>'
+const certHint = (it ? isCertId(it.productId) : isCertId(o.product_id))
+? '<div class="sub">提示：p12 密碼已自動向客人說明（「' + CERT_PASSWORD_NOTE + '」），不用另外填。</div>' : '';
+return '<div class="fulfill-box"><label>' + escHtml(label) + '</label>' + certHint
 + '<textarea data-fulfill-text="' + escHtml(o.id) + '" data-fulfill-item="'
-+ escHtml(itemId) + '" placeholder="例：安裝連結／證書密碼／帳號登入資訊（已上傳交付檔案時可留空）"></textarea>'
++ escHtml(itemId) + '" placeholder="例：安裝連結／帳號登入資訊（已上傳交付檔案時可留空）"></textarea>'
 + fileBoxHtml(itemId)
 + '<div class="admin-actions"><button class="btn small" data-admin-fulfill="'
 + escHtml(o.id) + '" data-order-item-id="' + escHtml(itemId)
@@ -3301,6 +3322,8 @@ return '<div class="admin-order">'
 + proofImageHtml + fraudNote + warn + fulfillHtml
 + (o.status === 'delivered' && madeToOrder
 ? '<div class="fulfill-box"><label>交付檔案管理（已交付，可新增／刪除／取代，客人重新開啟交付頁即可下載）</label>'
++ (madeItems.some((it) => isCertId(it.productId)) || isCertId(o.product_id)
+? '<div class="sub">提示：p12 密碼已自動向客人說明（「' + CERT_PASSWORD_NOTE + '」），不用另外填。</div>' : '')
 + fileBoxHtml('') + '</div>' : '')
 + (canAct
 ? '<div class="admin-actions"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button>'
@@ -3409,9 +3432,13 @@ showMsg('#admin-msg', '連不上商店伺服器。', 'err');
 async function adminUploadDeliveryFile(orderId, orderItemId) {
 const input = $$('[data-delivery-file-input="' + orderId + '"]')
 .find((el) => (el.dataset.deliveryFileItem || '') === (orderItemId || ''));
-const file = input && input.files && input.files[0];
-if (!file) { showMsg('#admin-msg', '請先選擇交付檔案（p12／mobileprovision／zip／txt，5MB 內）。', 'err'); return; }
+const files = input && input.files ? [...input.files] : [];
+if (!files.length) { showMsg('#admin-msg', '請先選擇交付檔案（可一次選多個，p12／mobileprovision／zip／txt，單檔 5MB 內）。', 'err'); return; }
 if (demoMode) { showMsg('#admin-msg', '示範模式：交付檔案上傳為模擬。', 'info'); return; }
+let okCount = 0; const failed = [];
+for (let i = 0; i < files.length; i++) {
+const file = files[i];
+showMsg('#admin-msg', '上傳中 ' + (i + 1) + '／' + files.length + '：' + file.name, 'info');
 const form = new FormData();
 form.append('file', file);
 if (orderItemId) form.append('orderItemId', orderItemId);
@@ -3421,11 +3448,14 @@ const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 method: 'POST', headers: await adminHeaders(), body: form,
 });
 const data = await res.json().catch(() => ({}));
-if (!res.ok) throw new Error(data.message || '上傳失敗，請稍後再試。');
-showMsg('#admin-msg', '交付檔案已上傳：' + ((data.file && data.file.filename) || file.name)
-+ '。送出交付內容（或已交付）後客人即可下載。', 'ok');
-await loadAdminOrders();
-} catch (err) { showMsg('#admin-msg', (err && err.message) || '上傳失敗。', 'err'); }
+if (!res.ok) throw new Error(data.message || '上傳失敗');
+okCount++;
+} catch (err) { failed.push(file.name + '（' + ((err && err.message) || '上傳失敗') + '）'); }
+}
+if (okCount) await loadAdminOrders();
+showMsg('#admin-msg', '交付檔案上傳完成：成功 ' + okCount + ' 個'
++ (failed.length ? '，失敗 ' + failed.length + ' 個：' + failed.join('、') : '')
++ '。送出交付內容（或已交付）後客人即可下載。', failed.length ? 'err' : 'ok');
 }
 async function adminDeleteDeliveryFile(fileId) {
 if (demoMode) return;
