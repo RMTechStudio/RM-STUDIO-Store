@@ -818,6 +818,8 @@ footer a{color:var(--text)}
       <p class="sub">下單需先登入，訂單會綁定你的帳號，之後可在「我的訂單」查看狀態與領取交付。</p>
       <div class="msg" id="auth-not-configured" style="display:none">登入功能尚未啟用，商品可正常瀏覽；下單功能待店家完成登入設定後開放。</div>
       <div id="auth-box">
+        <div class="msg" id="auth-inapp" style="display:none">你正在 Facebook／Instagram／LINE 的內建瀏覽器裡，Google 登入會被擋。請點右上角「⋯」選「用 Safari／Chrome 開啟」，或直接用下方 Email 註冊／登入（在這裡就能用）。
+        <p style="margin:10px 0 0"><button class="btn ghost" id="auth-copy-link" type="button">複製商店連結</button></p></div>
         <button class="google-btn" id="auth-google" type="button"><span class="g">G</span>使用 Google 登入</button>
         <div class="divider">或用 Email</div>
         <div class="auth-tabs">
@@ -1093,7 +1095,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-3</div>
+    <div class="version">v2026.12.13-4</div>
   </div>
 </footer>
 
@@ -1621,14 +1623,23 @@ location.hash = '#/my-orders'; route();
 showMsg('#auth-msg', authErrorText(err), 'err');
 } finally { btn.disabled = false; }
 }
+function inAppBrowser() {
+return /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Twitter/i.test(navigator.userAgent || '');
+}
 async function googleSignIn() {
 if (!authReady()) { showMsg('#auth-msg', '登入功能尚未啟用。', 'err'); return; }
+if (inAppBrowser()) {
+showMsg('#auth-msg', '內建瀏覽器無法使用 Google 登入。請點右上角「⋯」用 Safari／Chrome 開啟本頁，或改用下方 Email 註冊／登入。', 'err');
+return;
+}
 try {
 await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
 location.hash = '#/my-orders'; route();
 } catch (err) {
 if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
-await firebase.auth().signInWithRedirect(new firebase.auth.GoogleAuthProvider());
+/* 不用 signInWithRedirect：authDomain 與商店不同網域，Safari/內建瀏覽器
+   分割 storage 會讓 redirect 回來找不到 initial state 而卡在錯誤頁。 */
+showMsg('#auth-msg', 'Google 登入彈出視窗被瀏覽器擋下了。請允許本站彈出視窗後再試一次，或改用下方 Email 註冊／登入。', 'err');
 } else {
 showMsg('#auth-msg', authErrorText(err), 'err');
 }
@@ -3862,6 +3873,12 @@ $('#inv-problem-overlay').addEventListener('click', (ev) => {
 if (ev.target === ev.currentTarget) ev.currentTarget.classList.remove('on'); });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#auth-google').addEventListener('click', googleSignIn);
+if (inAppBrowser()) { const el = $('#auth-inapp'); if (el) el.style.display = ''; }
+$('#auth-copy-link').addEventListener('click', async () => {
+const url = location.origin + location.pathname + '#/login';
+try { await navigator.clipboard.writeText(url); showMsg('#auth-msg', '連結已複製，貼到 Safari／Chrome 開啟即可用 Google 登入。', 'ok'); }
+catch { showMsg('#auth-msg', '複製失敗，請手動複製：' + url, 'info'); }
+});
 $('#auth-tab-login').addEventListener('click', () => setAuthMode('login'));
 $('#auth-tab-register').addEventListener('click', () => setAuthMode('register'));
 $('#auth-forgot').addEventListener('click', (ev) => { ev.preventDefault(); forgotPassword(); });
