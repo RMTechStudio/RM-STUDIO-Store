@@ -277,6 +277,8 @@ textarea{min-height:120px;resize:vertical}
   border-radius:999px;padding:4px 14px;font:inherit;font-size:.88rem;cursor:pointer}
 .product-desc{color:var(--muted);font-size:.95rem;margin:0 0 14px;overflow-wrap:anywhere}
 .card-actions{display:grid;gap:10px;margin-top:auto}
+.card.share-highlight{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .3s}
+.share-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:999px;z-index:9999;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:92vw;text-align:center}
 /* 購物車 */
 #nav-cart{position:relative}
 #cart-badge{display:none;background:var(--accent);color:#fff;border-radius:999px;
@@ -426,6 +428,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" data-buy="cpm2-300">立即購買</button>
             <button class="btn ghost" data-add-cart="cpm2-300">加入購物車</button>
+            <button class="btn ghost" data-share="cpm2-300">分享</button>
             <button class="btn ghost" data-stock-alert="cpm2-300" style="display:none">到貨通知我</button>
           </div>
         </article>
@@ -452,6 +455,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" data-buy="cpm2-500">立即購買</button>
             <button class="btn ghost" data-add-cart="cpm2-500">加入購物車</button>
+            <button class="btn ghost" data-share="cpm2-500">分享</button>
             <button class="btn ghost" data-stock-alert="cpm2-500" style="display:none">到貨通知我</button>
           </div>
         </article>
@@ -476,6 +480,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" id="disney-buy" data-buy="disney-30">立即購買</button>
             <button class="btn ghost" id="disney-add-cart" data-add-cart="disney-30">加入購物車</button>
+            <button class="btn ghost" id="disney-share" data-share="disney-30">分享</button>
           </div>
         </article>
 
@@ -499,6 +504,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" id="cert-iphone-buy" data-buy="cert-iphone-35">立即購買</button>
             <button class="btn ghost" id="cert-iphone-add-cart" data-add-cart="cert-iphone-35">加入購物車</button>
+            <button class="btn ghost" id="cert-iphone-share" data-share="cert-iphone-35">分享</button>
           </div>
         </article>
 
@@ -522,6 +528,7 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" id="cert-ipad-buy" data-buy="cert-ipad-20">立即購買</button>
             <button class="btn ghost" id="cert-ipad-add-cart" data-add-cart="cert-ipad-20">加入購物車</button>
+            <button class="btn ghost" id="cert-ipad-share" data-share="cert-ipad-20">分享</button>
           </div>
         </article>
 
@@ -1150,7 +1157,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-1</div>
+    <div class="version">v2026.12.14-2</div>
   </div>
 </footer>
 
@@ -1829,6 +1836,8 @@ $('#disney-per').textContent = p.variant + '方案';
 $('#disney-buy').dataset.buy = id;
 const addBtn = $('#disney-add-cart');
 if (addBtn) addBtn.dataset.addCart = id;
+const shareBtn = $('#disney-share');
+if (shareBtn) shareBtn.dataset.share = id;
 const descEl = $('#disney-desc');
 if (descEl) {
 descEl.dataset.descFor = id;
@@ -1877,6 +1886,8 @@ $('#cert-' + device + '-per').textContent = p.variant + '方案';
 $('#cert-' + device + '-buy').dataset.buy = id;
 const addBtn = $('#cert-' + device + '-add-cart');
 if (addBtn) addBtn.dataset.addCart = id;
+const shareBtn = $('#cert-' + device + '-share');
+if (shareBtn) shareBtn.dataset.share = id;
 const descEl = $('#cert-' + device + '-desc');
 if (descEl) {
 descEl.dataset.descFor = id;
@@ -1921,6 +1932,7 @@ return '<article class="card"><div class="card-media">' + escHtml(prod.name) + '
 + (out ? ' disabled' : '') + '>立即購買</button>'
 + '<button class="btn ghost" data-add-cart="' + escHtml(p.id) + '"'
 + (out ? ' disabled' : '') + '>加入購物車</button>'
++ '<button class="btn ghost" data-share="' + escHtml(p.id) + '">分享</button>'
 + (out ? '<button class="btn ghost" data-stock-alert="' + escHtml(p.id) + '">到貨通知我</button>' : '')
 + '</div></article>';
 }).join('');
@@ -2014,6 +2026,7 @@ selectCertPlan(device, cur);
 }
 }
 renderMoreProducts(apiProducts);
+applySharedProduct();
 updateCartBadge();
 if ($('#view-cart').classList.contains('active')) renderCart();
 if ($('#view-checkout').classList.contains('active')
@@ -3903,6 +3916,77 @@ showMsg('#admin-msg', '匯出失敗，請稍後再試。', 'err');
 }
 }
 
+
+/* ---------------- 分享商品連結 ?p=<productId> ---------------- */
+function productShareUrl(id) {
+return location.origin + location.pathname + '?p=' + encodeURIComponent(id);
+}
+function showShareToast(text) {
+const el = $('#share-toast');
+if (!el) return;
+el.textContent = text;
+el.style.display = '';
+clearTimeout(showShareToast._t);
+showShareToast._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+}
+async function copyShareLink(url) {
+try {
+await navigator.clipboard.writeText(url);
+showShareToast('連結已複製');
+return true;
+} catch { /* fall through */ }
+try {
+const ta = document.createElement('textarea');
+ta.value = url;
+ta.style.position = 'fixed';
+ta.style.opacity = '0';
+document.body.appendChild(ta);
+ta.select();
+const ok = document.execCommand('copy');
+ta.remove();
+if (ok) { showShareToast('連結已複製'); return true; }
+} catch { /* fall through */ }
+window.prompt('請手動複製商品連結：', url);
+return false;
+}
+async function shareProduct(id) {
+const prod = PRODUCTS[id];
+if (!prod) return;
+const url = productShareUrl(id);
+const title = 'RM STUDIO｜' + prod.name + (prod.variant ? ' ' + prod.variant : '')
++ ' ' + nt(effectivePrice(prod));
+if (navigator.share) {
+try {
+await navigator.share({ title, text: title, url });
+return;
+} catch (err) {
+if (err && err.name === 'AbortError') return;
+}
+}
+await copyShareLink(url);
+}
+let sharedProductApplied = false;
+function applySharedProduct() {
+if (sharedProductApplied) return;
+const hash = location.hash || '';
+if (hash.startsWith('#/checkout')) return;
+let id = '';
+try { id = new URLSearchParams(location.search).get('p') || ''; } catch { return; }
+if (!id || !PRODUCTS[id]) return;
+if (DISNEY_PLANS.includes(id)) selectDisneyPlan(id);
+else if (CERT_PLANS.iphone.includes(id)) selectCertPlan('iphone', id);
+else if (CERT_PLANS.ipad.includes(id)) selectCertPlan('ipad', id);
+const buyBtn = document.querySelector('[data-buy="' + id + '"]');
+const card = buyBtn ? buyBtn.closest('.card') : null;
+if (!card) return; // 更多商品尚未渲染，等 refreshStock 後再試
+sharedProductApplied = true;
+setTimeout(() => {
+card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+card.classList.add('share-highlight');
+setTimeout(() => card.classList.remove('share-highlight'), 2600);
+}, 150);
+}
+
 /* ---------------- UDID 自動取得（跳 UDID 網站再跳回結帳） ---------------- */
 const UDID_RETURN_KEY = 'rm-checkout-udid-return';
 function saveCheckoutForUdid() {
@@ -3967,6 +4051,7 @@ renderDisneyPlans();
 renderCertPlans('iphone');
 renderCertPlans('ipad');
 restoreCheckoutFromUdid();
+applySharedProduct();
 setDemoMode(demoMode,!CONFIG.API_BASE? '尚未串接商店後端。': '');
 refreshStock();
 document.addEventListener('click', (ev) => {
@@ -3974,6 +4059,8 @@ const buy = ev.target.closest ? ev.target.closest('[data-buy]') : null;
 if (buy && !buy.disabled) { goCheckout(buy.dataset.buy); return; }
 const add = ev.target.closest ? ev.target.closest('[data-add-cart]') : null;
 if (add && !add.disabled) { addToCart(add.dataset.addCart, add); return; }
+const share = ev.target.closest ? ev.target.closest('[data-share]') : null;
+if (share) { shareProduct(share.dataset.share); return; }
 const alertBtn = ev.target.closest ? ev.target.closest('[data-stock-alert]') : null;
 if (alertBtn && !alertBtn.disabled) registerStockAlert(alertBtn.dataset.stockAlert, alertBtn);
 });
@@ -4137,5 +4224,6 @@ $('#delivery-copy').textContent = '已複製';
 route();
 });
 </script>
+<div class="share-toast" id="share-toast" role="status" style="display:none"></div>
 </body>
 </html>
