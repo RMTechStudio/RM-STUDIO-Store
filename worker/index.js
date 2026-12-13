@@ -15,6 +15,9 @@
 //   POST /api/admin/inventory            (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) add encrypted inventory
 //   POST /api/admin/inventory/bulk       (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) bulk import account/password lines, deduped
 //   POST /api/admin/orders/:id/fulfill   (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) made-to-order: paste per-order payload -> delivery link
+//   POST /api/admin/orders/:id/delivery-files (admin) upload delivery file (p12/mobileprovision/zip/txt, encrypted private KV)
+//   DELETE /api/admin/delivery-files/:id (admin) delete delivery file
+//   GET  /api/delivery/:token/files/:id  buyer downloads delivery file (delivery token)
 //   GET  /api/admin/orders               (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) recent orders
 //   GET  /api/admin/stock                (admin: ADMIN_TOKEN or verified ADMIN_EMAILS Firebase account) stock counts
 //   GET  /api/admin/stats                (admin) 總覽統計 (台北時間今日/本月營收、待確認、庫存)
@@ -91,6 +94,42 @@ export function normalizeUdid(value) {
   if (/^[0-9A-F]{8}-[0-9A-F]{16}$/.test(v)) return v;
   if (/^[0-9A-F]{40}$/.test(v)) return v;
   return null;
+}
+// 證書訂單必選簽名工具；只存訂單、只給本人與後台，公開 API 不揭露。
+export const SIGN_TOOLS = {
+  'quanneng': '全能簽',
+  'wanneng': '萬能簽',
+  'gbox': 'GBox',
+  'rm-sign': 'RM 簽',
+  'files-only': '只要證書檔案',
+};
+export function normalizeSignTool(value) {
+  const v = String(value || '').trim();
+  return Object.prototype.hasOwnProperty.call(SIGN_TOOLS, v) ? v : null;
+}
+export function signToolLabel(value) {
+  return SIGN_TOOLS[value] || '';
+}
+// 交付檔案（p12/描述檔等）：白名單副檔名、單檔 5MB、AES-GCM 加密後存
+// 私有 KV（PROOFS binding，delivery-files/ prefix），無公開 URL。
+const DELIVERY_FILE_MAX_BYTES = 5 * 1024 * 1024;
+const DELIVERY_FILE_TYPES = {
+  p12: 'application/x-pkcs12',
+  mobileprovision: 'application/octet-stream',
+  zip: 'application/zip',
+  txt: 'text/plain; charset=utf-8',
+};
+const MAX_DELIVERY_FILES_PER_ORDER = 20;
+export function sanitizeDeliveryFilename(name) {
+  const base = String(name || '').split(/[\\/]/).pop() || '';
+  const clean = base.replace(/[\u0000-\u001f\u007f"]/g, '').trim().slice(0, 120);
+  const m = clean.match(/\.([A-Za-z0-9]+)$/);
+  if (!m) return null;
+  const ext = m[1].toLowerCase();
+  if (!DELIVERY_FILE_TYPES[ext]) return null;
+  const stem = clean.slice(0, clean.length - m[0].length).trim();
+  if (!stem || stem === '.' || stem === '..') return null;
+  return { filename: `${stem}.${ext}`, ext, contentType: DELIVERY_FILE_TYPES[ext] };
 }
 
 // ---------------------------------------------------------------- utilities
@@ -195,6 +234,18 @@ export async function decryptText(env, encB64, ivB64) {
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: base64ToBytes(ivB64) }, key, base64ToBytes(encB64));
   return dec.decode(plain);
+}
+async function encryptBytes(env, bytes) {
+  const key = await inventoryKey(env);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
+  return { cipher: new Uint8Array(cipher), iv: bytesToBase64(iv) };
+}
+async function decryptBytes(env, cipherBytes, ivB64) {
+  const key = await inventoryKey(env);
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: base64ToBytes(ivB64) }, key, cipherBytes);
+  return new Uint8Array(plain);
 }
 
 // ------------------------------------------- NewebPay MPG [未啟用 / future]
@@ -523,8 +574,23 @@ async function requireUser(env, request, now) {
 
 // Unit-level items with per-unit delivery tokens (cart), or a synthesized
 // single item for legacy orders.
+async function listDeliveryFiles(env, orderId) {
+  try {
+    const { results } = await env.DB.prepare(
+      `SELECT id, order_id, order_item_id, filename, ext, content_type, size, created_at
+         FROM delivery_files WHERE order_id = ? ORDER BY created_at ASC, id ASC
+         /*delivery-files-list*/`
+    ).bind(orderId).all();
+    return results;
+  } catch { return []; } // migration-v16 not applied yet
+}
+function deliveryFileView(f) {
+  return { id: f.id, orderItemId: f.order_item_id || null,
+    filename: f.filename, ext: f.ext, size: f.size, createdAt: f.created_at };
+}
 async function orderItemsView(env, order, now = Date.now()) {
   const items = await loadOrderItems(env, order.id, now);
+  const deliveryFiles = await listDeliveryFiles(env, order.id);
   const deliveries = (await env.DB.prepare(
     'SELECT id, order_item_id, token_enc, token_iv, viewed_at FROM deliveries WHERE order_id = ? /*order-deliveries*/'
   ).bind(order.id).all()).results;
@@ -545,6 +611,7 @@ async function orderItemsView(env, order, now = Date.now()) {
         : order.status === 'procuring' ? 'procuring' : order.status,
     };
     if (d) { item.deliveryToken = await decryptText(env, d.token_enc, d.token_iv); item.deliveryViewed = Boolean(d.viewed_at); }
+    if (deliveryFiles.length) item.deliveryFiles = deliveryFiles.map(deliveryFileView);
     return [item];
   }
   const out = [];
@@ -559,6 +626,8 @@ async function orderItemsView(env, order, now = Date.now()) {
     const d = byItem.get(item.id)
       || deliveries.find((x) => x.id === item.delivery_id) || null;
     if (d) { view.deliveryToken = await decryptText(env, d.token_enc, d.token_iv); view.deliveryViewed = Boolean(d.viewed_at); }
+    const files = deliveryFiles.filter((f) => !f.order_item_id || f.order_item_id === item.id);
+    if (files.length) view.deliveryFiles = files.map(deliveryFileView);
     out.push(view);
   }
   return out;
@@ -578,7 +647,7 @@ async function handleMyOrders(env, request, now) {
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
             o.amount_twd, o.status, o.created_at, o.expires_at,
-            o.merchant_order_no, o.udid,
+            o.merchant_order_no, o.udid, o.sign_tool,
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -602,6 +671,8 @@ async function handleMyOrders(env, request, now) {
       couponCode: o.coupon_code ?? null,
       merchantOrderNo: o.merchant_order_no || null,
       udid: o.udid || null,
+      signTool: o.sign_tool || null,
+      signToolLabel: signToolLabel(o.sign_tool),
       status: o.status,
       createdAt: o.created_at,
       expiresAt: o.expires_at,
@@ -805,6 +876,7 @@ function orderNotifyLines(env, order, itemsText) {
     `金額：NT$${order.total_twd}`,
     `購買者：${order.email}`,
     order.udid ? `UDID：${order.udid}` : '',
+    order.sign_tool ? `簽名工具：${signToolLabel(order.sign_tool)}` : '',
     `狀態：${order.status}`,
     adminLink(env) ? `後台：${adminLink(env)}` : '',
   ];
@@ -1179,6 +1251,16 @@ async function createOrder(env, body, now, user) {
     return json({ error: 'invalid_udid',
       message: '證書訂單需要填寫正確的 UDID：請按「自動取得 UDID」安裝描述檔自動填入，或手動貼上（格式如 00008110-001A2B3C4D5E6F70）。UDID 填錯生成後不退，請確認是這台裝置的 UDID。' }, 400);
   }
+  // 證書訂單必選簽名工具；非證書訂單不存。證書（含混買）僅接受銀行匯款。
+  const signTool = hasCert ? normalizeSignTool(body.signTool) : null;
+  if (hasCert && !signTool) {
+    return json({ error: 'invalid_sign_tool',
+      message: '證書訂單請選擇簽名工具：全能簽／萬能簽／GBox／RM 簽／只要證書檔案。' }, 400);
+  }
+  if (hasCert && paymentMethod !== 'bank') {
+    return json({ error: 'cert_bank_only',
+      message: '證書商品僅接受銀行匯款，不接受 Apple 點數付款，請改選銀行匯款。' }, 400);
+  }
 
   const reserveMinutes = Number(env.RESERVE_MINUTES || DEFAULT_RESERVE_MINUTES);
   const expiresAt = now + reserveMinutes * 60 * 1000;
@@ -1228,6 +1310,7 @@ async function createOrder(env, body, now, user) {
     user_uid: user.uid,
     merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
     udid,
+    sign_tool: signTool,
     created_at: now,
     expires_at: expiresAt,
   };
@@ -1239,26 +1322,26 @@ async function createOrder(env, body, now, user) {
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid, sign_tool)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          /*order-insert-v11*/`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
         order.order_token_hash, order.user_uid, priced.subtotal,
         priced.memberDiscount, priced.couponDiscount,
-        priced.coupon ? priced.coupon.code : null, order.udid).run();
+        priced.coupon ? priced.coupon.code : null, order.udid, order.sign_tool).run();
     } else {
       await env.DB.prepare(
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid, udid)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            user_uid, udid, sign_tool)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
-        order.order_token_hash, order.user_uid, order.udid).run();
+        order.order_token_hash, order.user_uid, order.udid, order.sign_tool).run();
     }
   } catch (err) {
     await releaseAll();
@@ -1359,6 +1442,8 @@ async function createOrder(env, body, now, user) {
       status: order.status,
       merchantOrderNo: order.merchant_order_no,
       udid: order.udid,
+      signTool: order.sign_tool,
+      signToolLabel: signToolLabel(order.sign_tool),
       fulfillment: anyMadeToOrder && priced.lines.length === 1 ? 'made_to_order' : 'stock',
       expiresAt,
       items: priced.lines.map((l) => ({
@@ -1999,7 +2084,7 @@ async function handlePaymentInstructions(env, orderId, token) {
 async function handleDelivery(env, token, now) {
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT d.id AS delivery_id, d.order_id, d.viewed_at,
+    `SELECT d.id AS delivery_id, d.order_id, d.order_item_id, d.viewed_at,
             COALESCE(d.payload_enc, i.payload_enc) AS payload_enc,
             COALESCE(d.payload_iv, i.payload_iv) AS payload_iv,
             o.product_id AS product_id
@@ -2016,10 +2101,61 @@ async function handleDelivery(env, token, now) {
     ).bind(now, row.delivery_id).run();
   }
 
-  const payloadText = await decryptText(env, row.payload_enc, row.payload_iv);
-  let payload = payloadText;
-  try { payload = JSON.parse(payloadText); } catch { /* plain-text payload */ }
-  return json({ productId: row.product_id, orderId: row.order_id, payload });
+  let payload = '';
+  if (row.payload_enc && row.payload_iv) {
+    const payloadText = await decryptText(env, row.payload_enc, row.payload_iv);
+    payload = payloadText;
+    try { payload = JSON.parse(payloadText); } catch { /* plain-text payload */ }
+  }
+  const orderRow = await env.DB.prepare('SELECT sign_tool FROM orders WHERE id = ?')
+    .bind(row.order_id).first().catch(() => null);
+  const files = (await listDeliveryFiles(env, row.order_id))
+    .filter((f) => !f.order_item_id || !row.order_item_id || f.order_item_id === row.order_item_id)
+    .map(deliveryFileView);
+  return json({ productId: row.product_id, orderId: row.order_id, payload,
+    signTool: orderRow?.sign_tool || null,
+    signToolLabel: signToolLabel(orderRow?.sign_tool), files });
+}
+
+// Buyer downloads a delivery file with the delivery token (repeatable).
+// File bytes are AES-GCM encrypted in private KV; never a public URL.
+async function handleDeliveryFileDownload(env, token, fileId) {
+  const tokenHash = await sha256Hex(token);
+  const delivery = await env.DB.prepare(
+    'SELECT id, order_id, order_item_id FROM deliveries WHERE token_hash = ? /*delivery-by-token*/'
+  ).bind(tokenHash).first();
+  if (!delivery) return json({ error: 'invalid_token' }, 404);
+  let file = null;
+  try {
+    file = await env.DB.prepare(
+      `SELECT id, order_id, order_item_id, filename, ext, content_type, size,
+              storage_key, iv FROM delivery_files WHERE id = ? /*delivery-file-one*/`
+    ).bind(fileId).first();
+  } catch { file = null; }
+  if (!file || file.order_id !== delivery.order_id
+      || (file.order_item_id && delivery.order_item_id
+        && file.order_item_id !== delivery.order_item_id)) {
+    return json({ error: 'file_not_found' }, 404);
+  }
+  if (!env.PROOFS) return json({ error: 'file_storage_not_configured' }, 503);
+  const cipherBody = await proofGetBody(env, file.storage_key);
+  if (!cipherBody) return json({ error: 'file_object_missing' }, 404);
+  const cipherBytes = cipherBody instanceof ArrayBuffer
+    ? new Uint8Array(cipherBody)
+    : new Uint8Array(await new Response(cipherBody).arrayBuffer());
+  let plain;
+  try { plain = await decryptBytes(env, cipherBytes, file.iv); }
+  catch { return json({ error: 'decrypt_failed' }, 500); }
+  const asciiName = file.filename.replace(/[^A-Za-z0-9._-]/g, '_') || `delivery.${file.ext}`;
+  return new Response(plain, {
+    headers: {
+      'content-type': file.content_type,
+      'content-length': String(plain.byteLength),
+      'content-disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 }
 
 async function handleOrderStatus(env, orderId, email, orderToken = '', request = null, now = Date.now()) {
@@ -2064,12 +2200,16 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
     const firstToken = out.items.find((i) => i.deliveryToken);
     if (firstToken) out.deliveryToken = firstToken.deliveryToken;
   } else {
-    for (const item of out.items) delete item.deliveryToken;
+    for (const item of out.items) { delete item.deliveryToken; delete item.deliveryFiles; }
     if (hasDelivery) out.deliveryRequiresLogin = true;
   }
   if (out.items.some((i) => i.deliveryViewed)) out.deliveryViewed = true;
   // UDID 是裝置識別：只有持 orderToken 或本人登入才回傳，id+email 不給。
-  if (canRevealDelivery) out.udid = order.udid || null;
+  if (canRevealDelivery) {
+    out.udid = order.udid || null;
+    out.signTool = order.sign_tool || null;
+    out.signToolLabel = signToolLabel(order.sign_tool);
+  }
   return json({ order: out });
 }
 
@@ -3072,7 +3212,7 @@ async function handleAdmin(env, request, path, now) {
     const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
     const { results } = await env.DB.prepare(
       `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
-              status, merchant_order_no, created_at, paid_at, udid,
+              status, merchant_order_no, created_at, paid_at, udid, sign_tool,
               payment_proof_enc, payment_proof_iv, proof_submitted_at
          FROM orders ORDER BY created_at DESC LIMIT ?`
     ).bind(limit).all();
@@ -3091,6 +3231,9 @@ async function handleAdmin(env, request, path, now) {
       ).bind(rest.id).all();
       orders.push({
         ...rest, proof, proofUploads: uploads,
+        signTool: rest.sign_tool || null,
+        signToolLabel: signToolLabel(rest.sign_tool),
+        deliveryFiles: (await listDeliveryFiles(env, rest.id)).map(deliveryFileView),
         subtotalTwd: rest.subtotal_twd ?? rest.amount_twd ?? rest.total_twd,
         memberDiscountTwd: rest.member_discount_twd ?? 0,
         couponDiscountTwd: rest.coupon_discount_twd ?? 0,
@@ -3122,7 +3265,7 @@ async function handleAdmin(env, request, path, now) {
     const { results } = await env.DB.prepare(
       `SELECT o.id, o.product_id, o.email, o.contact, o.payment_method,
               o.amount_twd, o.fee_twd, o.total_twd, o.status,
-              o.merchant_order_no, o.created_at, o.proof_submitted_at, o.udid,
+              o.merchant_order_no, o.created_at, o.proof_submitted_at, o.udid, o.sign_tool,
               o.paid_at, o.payment_proof_enc, o.payment_proof_iv,
               d.id AS delivery_id, d.inventory_item_id, d.viewed_at,
               d.created_at AS delivered_at
@@ -3147,7 +3290,7 @@ async function handleAdmin(env, request, path, now) {
         'total_twd', 'status', 'merchant_order_no', 'created_at',
         'proof_submitted_at', 'paid_at', 'proof_payer_name', 'proof_last_five',
         'proof_amount', 'proof_paid_at_text', 'proof_serial', 'proof_serials', 'proof_apple_total',
-        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at', 'udid'];
+        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at', 'udid', 'sign_tool'];
       const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
       const lines = [cols.join(',')];
       for (const r of records) {
@@ -3158,7 +3301,7 @@ async function handleAdmin(env, request, path, now) {
           r.proof?.paidAtText, r.proof?.serial,
           (r.proof?.entries || []).map((e) => `${e.serial} (${e.amount})`).join(' | '),
           r.proof?.totalAmount, r.delivery_id,
-          r.inventory_item_id, r.delivered_at, r.viewed_at, r.udid,
+          r.inventory_item_id, r.delivered_at, r.viewed_at, r.udid, r.sign_tool,
         ].map(esc).join(','));
       }
       return new Response(lines.join('\n'), {
@@ -3199,6 +3342,84 @@ async function handleAdmin(env, request, path, now) {
     });
   }
 
+  const deliveryFileUploadMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/delivery-files$/);
+  if (deliveryFileUploadMatch && request.method === 'POST') {
+    if (!env.PROOFS) return json({ error: 'file_storage_not_configured' }, 503);
+    const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
+      .bind(decodeURIComponent(deliveryFileUploadMatch[1])).first();
+    if (!order) return json({ error: 'order_not_found' }, 404);
+    if (!['procuring', 'delivered', 'paid'].includes(order.status)) {
+      return json({ error: 'order_not_procuring',
+        message: '訂單尚未進入客服處理中，請先確認收款再上傳交付檔案。' }, 409);
+    }
+    const form = await request.formData().catch(() => null);
+    if (!form) return json({ error: 'invalid_form' }, 400);
+    const file = form.get('file');
+    if (!file || typeof file.arrayBuffer !== 'function') {
+      return json({ error: 'missing_file', message: '請選擇要上傳的交付檔案。' }, 400);
+    }
+    if (file.size > DELIVERY_FILE_MAX_BYTES) {
+      return json({ error: 'file_too_large', maxBytes: DELIVERY_FILE_MAX_BYTES,
+        message: '交付檔案超過 5MB 上限。' }, 413);
+    }
+    const safe = sanitizeDeliveryFilename(file.name);
+    if (!safe) {
+      return json({ error: 'invalid_file_type',
+        message: '只接受 .p12／.mobileprovision／.zip／.txt 交付檔案。' }, 400);
+    }
+    let orderItemId = String(form.get('orderItemId') || '').trim() || null;
+    if (orderItemId) {
+      const items = await loadOrderItems(env, order.id, now);
+      if (!items.some((i) => i.id === orderItemId)) {
+        return json({ error: 'order_item_not_found', message: '找不到要交付的品項。' }, 404);
+      }
+    }
+    const existing = await listDeliveryFiles(env, order.id);
+    if (existing.length >= MAX_DELIVERY_FILES_PER_ORDER) {
+      return json({ error: 'too_many_files',
+        message: `每筆訂單最多 ${MAX_DELIVERY_FILES_PER_ORDER} 個交付檔案，請先刪除舊檔。` }, 429);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!bytes.length) return json({ error: 'missing_file' }, 400);
+    if (bytes.length > DELIVERY_FILE_MAX_BYTES) {
+      return json({ error: 'file_too_large', maxBytes: DELIVERY_FILE_MAX_BYTES }, 413);
+    }
+    const { cipher, iv } = await encryptBytes(env, bytes);
+    const id = crypto.randomUUID();
+    const storageKey = `delivery-files/${order.id}/${randomTokenHex(16)}`;
+    await proofPut(env, storageKey, cipher, 'application/octet-stream');
+    try {
+      await env.DB.prepare(
+        `INSERT INTO delivery_files
+           (id, order_id, order_item_id, filename, ext, content_type, size, storage_key, iv, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) /*delivery-file-insert*/`
+      ).bind(id, order.id, orderItemId, safe.filename, safe.ext, safe.contentType,
+        bytes.length, storageKey, iv, now).run();
+    } catch (err) {
+      try { await env.PROOFS.delete(storageKey); } catch { /* ignore */ }
+      throw err;
+    }
+    return json({ ok: true, file: deliveryFileView({ id, order_item_id: orderItemId,
+      filename: safe.filename, ext: safe.ext, size: bytes.length, created_at: now }) }, 201);
+  }
+
+  const deliveryFileDeleteMatch = path.match(/^\/api\/admin\/delivery-files\/([^/]+)$/);
+  if (deliveryFileDeleteMatch && request.method === 'DELETE') {
+    let row = null;
+    try {
+      row = await env.DB.prepare(
+        'SELECT id, storage_key FROM delivery_files WHERE id = ? /*delivery-file-del-one*/'
+      ).bind(decodeURIComponent(deliveryFileDeleteMatch[1])).first();
+    } catch { row = null; }
+    if (!row) return json({ error: 'file_not_found' }, 404);
+    if (env.PROOFS && row.storage_key) {
+      try { await env.PROOFS.delete(row.storage_key); } catch { /* metadata still removed */ }
+    }
+    await env.DB.prepare('DELETE FROM delivery_files WHERE id = ? /*delivery-file-delete*/')
+      .bind(row.id).run();
+    return json({ ok: true, deleted: row.id });
+  }
+
   const fulfillMatch = path.match(/^\/api\/admin\/orders\/([^/]+)\/fulfill$/);
   if (fulfillMatch && request.method === 'POST') {
     // Made-to-order (Disney+): admin pastes the delivery payload per unit;
@@ -3211,10 +3432,17 @@ async function handleAdmin(env, request, path, now) {
     const payloadText = typeof body.payload === 'string'
       ? body.payload.trim()
       : (body.payload ? JSON.stringify(body.payload) : '');
-    if (!payloadText || payloadText === '{}') {
-      return json({ error: 'missing_payload', message: '請填寫交付內容。' }, 400);
-    }
     const items = await loadOrderItems(env, order.id, now);
+    // 文字交付與檔案交付可並存：已上傳交付檔案時文字可留空
+    // （只要證書檔案時文字寫密碼、選工具時貼安裝連結）。
+    const uploadedFiles = await listDeliveryFiles(env, order.id);
+    const targetItemId = body.orderItemId ? String(body.orderItemId) : null;
+    const hasFiles = uploadedFiles.some((f) => !f.order_item_id
+      || !targetItemId || f.order_item_id === targetItemId);
+    if ((!payloadText || payloadText === '{}') && !hasFiles) {
+      return json({ error: 'missing_payload',
+        message: '請填寫交付內容，或先上傳交付檔案（p12／描述檔／zip）。' }, 400);
+    }
     if (!items.length) {
       if (order.status !== 'procuring') {
         return json({ error: 'order_not_procuring', message: '訂單尚未進入客服處理中，請先確認收款。' }, 409);
@@ -3506,6 +3734,12 @@ export async function handleRequest(request, env, now = Date.now()) {
       return await handleNewebPayNotify(env, request, now);
     }
 
+    const deliveryFileMatch = path.match(/^\/api\/delivery\/([^/]+)\/files\/([^/]+)$/);
+    if (deliveryFileMatch && request.method === 'GET') {
+      return withCors(await handleDeliveryFileDownload(env,
+        decodeURIComponent(deliveryFileMatch[1]),
+        decodeURIComponent(deliveryFileMatch[2])));
+    }
     const deliveryMatch = path.match(/^\/api\/delivery\/([^/]+)$/);
     if (deliveryMatch && request.method === 'GET') {
       return withCors(await handleDelivery(env, decodeURIComponent(deliveryMatch[1]), now));
