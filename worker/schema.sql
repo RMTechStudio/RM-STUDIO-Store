@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at          INTEGER NOT NULL,
   paid_at             INTEGER,
   udid                TEXT,                    -- cert orders only: device UDID (migration-v15)
+  sign_tool           TEXT,                    -- cert orders: quanneng/wanneng/gbox/rm-sign/files-only (migration-v16)
   expires_at          INTEGER NOT NULL         -- reservation / payment deadline, epoch ms
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
@@ -157,6 +158,23 @@ CREATE TABLE IF NOT EXISTS proof_uploads (
 );
 CREATE INDEX IF NOT EXISTS idx_proof_uploads_order ON proof_uploads(order_id);
 CREATE INDEX IF NOT EXISTS idx_proof_uploads_delete_after ON proof_uploads(delete_after);
+
+-- Delivery files (p12/mobileprovision/zip/txt) for made-to-order orders:
+-- bytes AES-GCM encrypted in private KV (PROOFS, delivery-files/ prefix),
+-- metadata + iv here, no public URL. Buyer downloads with delivery token.
+CREATE TABLE IF NOT EXISTS delivery_files (
+  id            TEXT PRIMARY KEY,
+  order_id      TEXT NOT NULL REFERENCES orders(id),
+  order_item_id TEXT REFERENCES order_items(id),
+  filename      TEXT NOT NULL,
+  ext           TEXT NOT NULL CHECK (ext IN ('p12','mobileprovision','zip','txt')),
+  content_type  TEXT NOT NULL,
+  size          INTEGER NOT NULL,
+  storage_key   TEXT NOT NULL UNIQUE,
+  iv            TEXT NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_delivery_files_order ON delivery_files(order_id);
 
 -- Seed catalog. Prices are the source of truth for checkout; the frontend
 -- mirrors them for display only and the Worker always re-prices from here.
