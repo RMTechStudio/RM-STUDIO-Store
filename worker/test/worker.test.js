@@ -2985,3 +2985,94 @@ test('delivery files: fulfill with files only and empty text delivers', async ()
   assert.equal(fulfill.res.status, 200, JSON.stringify(fulfill.data));
   assert.equal(env.DB.orders[0].status, 'delivered');
 });
+
+// ------------------------------------------------ v2026.12.14-5 proof fix
+const ftypBytes = (brand) => new Uint8Array([
+  0, 0, 0, 24, ...new TextEncoder().encode('ftyp'),
+  ...new TextEncoder().encode(brand), 0, 0, 0, 0,
+  ...new TextEncoder().encode('mif1heic'), 1, 2, 3, 4,
+]);
+test('proof image accepts iPhone HEIC variants and declared-type mismatch (sniff wins)', async () => {
+  const env = makeEnv();
+  await addInventory(env, 'cpm2-500', 'demo');
+  const { data } = await createOrder(env, { paymentMethod: 'bank' });
+  // iPhone HEIC major brands beyond heic/mif1, and WKWebView may declare
+  // heif/jpeg/empty for the same HEIC bytes — magic bytes must decide.
+  for (const [brand, type] of [
+    ['heim', 'image/heic'], ['heis', 'image/heic'], ['hevx', 'image/heic'],
+    ['mif1', 'image/heif'], ['heic', 'image/jpeg'], ['heic', ''],
+    ['heif', 'image/heic'], ['msf1', 'application/octet-stream'],
+  ]) {
+    const up = await uploadProofImage(env, data.order,
+      { bytes: ftypBytes(brand), type });
+    assert.equal(up.res.status, 201, `${brand}/${type}: ${JSON.stringify(up.data)}`);
+  }
+  // Still rejects non-images even with an image declared type, with message.
+  const spoofed = await uploadProofImage(env, data.order, {
+    bytes: new TextEncoder().encode('not an image'), type: 'image/heic',
+  });
+  assert.equal(spoofed.res.status, 400);
+  assert.ok(spoofed.data.message && /[\u4e00-\u9fff]/.test(spoofed.data.message));
+  const big = new Uint8Array(3 * 1024 * 1024 + 1);
+  big.set(ftypBytes('heic'));
+  const oversize = await uploadProofImage(env, data.order,
+    { bytes: big, type: 'image/heic' });
+  assert.equal(oversize.res.status, 413);
+  assert.ok(/3MB/.test(oversize.data.message || ''));
+});
+
+test('buyer logged in can re-report proof without orderToken; status exposes entry only to owner/token', async () => {
+  const env = makeEnv();
+  env.BANK_TRANSFER_INFO = 'TEST-BANK-INFO';
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-iphone-35', qty: 1 }], paymentMethod: 'bank',
+    udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  const orderId = ok.data.order.id;
+  const buyerTok = await mintToken({ sub: 'uid-buyer-1' });
+  // Anonymous id+email: no re-report entry, no bank info.
+  const anon = await (await handleRequest(
+    req(`/api/orders/${orderId}/status?email=buyer@example.test`), env, NOW)).json();
+  assert.equal(anon.order.canReportProof, undefined);
+  assert.equal(anon.order.paymentInstructions, undefined);
+  // Owner login: entry + instructions.
+  const mine = await (await handleRequest(req(
+    `/api/orders/${orderId}/status?email=buyer@example.test`,
+    { headers: { authorization: `Bearer ${buyerTok}` } }), env, NOW)).json();
+  assert.equal(mine.order.canReportProof, true);
+  assert.ok(mine.order.paymentInstructions.includes('TEST-BANK-INFO'));
+  const myOrders = await userReq(env, '/api/my/orders', { method: 'GET' });
+  assert.equal(myOrders.data.orders[0].canReportProof, true);
+  assert.ok(myOrders.data.orders[0].paymentInstructions.includes('TEST-BANK-INFO'));
+  // Upload + submit with only Firebase auth (no orderToken) -> awaiting.
+  const form = new FormData();
+  form.set('email', 'buyer@example.test');
+  form.set('slotIndex', '0');
+  form.set('file', new File([ftypBytes('heim')], 'IMG_1.HEIC', { type: 'image/heic' }));
+  const up = await handleRequest(new Request(
+    `https://api.example.test/api/orders/${orderId}/proof-image`,
+    { method: 'POST', body: form,
+      headers: { authorization: `Bearer ${buyerTok}` } }), env, NOW);
+  assert.equal(up.status, 201, JSON.stringify(await up.clone().json()));
+  const proofRes = await handleRequest(req(`/api/orders/${orderId}/payment-proof`, {
+    method: 'POST', headers: { authorization: `Bearer ${buyerTok}` },
+    body: { email: 'buyer@example.test', proof: {
+      payerName: '測試', lastFive: '12345', amount: 199,
+      paidAtText: '2026-12-14 05:34' } },
+  }), env, NOW);
+  assert.equal(proofRes.status, 200, JSON.stringify(await proofRes.clone().json()));
+  assert.equal(env.DB.orders[0].status, 'awaiting_confirmation');
+  // Stranger login cannot upload proof to someone else's order.
+  const strangerTok = await mintToken(
+    { sub: 'uid-stranger', email: 'stranger@example.test' });
+  const form2 = new FormData();
+  form2.set('email', 'buyer@example.test');
+  form2.set('file', new File([PNG_BYTES], 'p.png', { type: 'image/png' }));
+  const denied = await handleRequest(new Request(
+    `https://api.example.test/api/orders/${orderId}/proof-image`,
+    { method: 'POST', body: form2,
+      headers: { authorization: `Bearer ${strangerTok}` } }), env, NOW);
+  assert.equal(denied.status, 403);
+  const deniedData = await denied.json();
+  assert.ok(/[\u4e00-\u9fff]/.test(deniedData.message || ''));
+});
