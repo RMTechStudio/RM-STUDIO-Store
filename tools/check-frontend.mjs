@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-4',
+  'v2026.12.14-5',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -129,6 +129,13 @@ const required = [
   'isCertId(it.productId)) html += certPasswordHtml()',
   'isCertId(data.productId)) certPwEl.innerHTML = certPasswordHtml()',
   'p12 密碼已自動向客人說明', '不用另外填',
+  // v2026.12.14-5: 付款證明送出修復 + 重新回報付款入口
+  'prepareProofFile', '圖片超過 3MB，送出時會自動壓縮',
+  'showProofError', 'scrollIntoView', 'PROOF_ERROR_TEXT', 'proofApiError',
+  'proofAuthHeaders', '連不上商店伺服器，付款資訊尚未送出',
+  'openProofReport', 'proofReportButtonHtml', 'data-report-proof',
+  '回報付款／上傳付款證明', 'canReportProof', 'paymentInstructions',
+  '請登入下單帳號後至', 'proofImageExtOk',
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
