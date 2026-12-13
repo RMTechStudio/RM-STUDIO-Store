@@ -1,0 +1,164 @@
+// Static checks for ../index.html — run: node tools/check-frontend.mjs
+// 1) inline <script> syntax  2) duplicate ids  3) required content
+// 4) basic mobile-overflow guards (viewport, box-sizing, fluid grids)
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const html = readFileSync(join(here, '..', 'index.html'), 'utf8');
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failures++;
+};
+
+// 1) Inline script syntax (equivalent of node --check for the extracted JS)
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+check('inline scripts found', scripts.length >= 1, `${scripts.length} block(s)`);
+scripts.forEach((code, i) => {
+  try {
+    new vm.Script(code, { filename: `inline-script-${i}.js` });
+    check(`inline script ${i} syntax`, true);
+  } catch (err) {
+    check(`inline script ${i} syntax`, false, err.message);
+  }
+});
+
+// 2) Duplicate ids
+const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : `${ids.length} ids`);
+
+// 3) Required content (products, policies, version, demo labeling)
+const required = [
+  'v2026.12.14-1',
+  // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
+  'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
+  'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
+  'cert-ipad-20', 'cert-ipad-180', 'cert-ipad-330',
+  '保固 35 天', '保固 20 天', '效期約 330 天', '天數是保固，不是效期',
+  '保固期內掉簽免費補發', '保固期外掉簽需重新購買',
+  'UDID 填錯生成後不退', '換手機不能用',
+  'co-udid', 'co-udid-auto', '自動取得 UDID', 'normalizeUdid',
+  'rm-checkout-udid-return', 'restoreCheckoutFromUdid', 'goGetUdid',
+  'https://rm-udid.rmcpmstore.workers.dev/', 'data-copy-udid', '複製 UDID',
+  'renderCertPlans', 'selectCertPlan', 'CERT_PLANS',
+  'logo.png', 'rel="icon"', 'nav-admin', '/api/admin/me', 'adminHeaders',
+  '管理員帳號登入', 'card-media', 'statusPill',
+  '登入／註冊', '使用 Google 登入', 'Email 註冊', '忘記密碼', '我的訂單',
+  '登入功能尚未啟用', 'FIREBASE', 'firebase-auth-compat', '/api/my/orders',
+  'CPM2 成品號', 'NT$300', 'NT$500', '推薦',
+  '5,000 萬綠鈔', '300 C 幣', '10,000+ 金幣', '14–20 台',
+  'Disney+ 共享獨立位置', '4K 高級會員', '限一台裝置',
+  'CarX Street', '即將上架',
+  '購買流程', '付款方式', '交付方式與時間',
+  '保固／補號規則', '退換貨政策', '服務條款', '隱私權政策', '聯絡我們',
+  '常見問題', '示範模式',
+  'Ryder Chang', 'https://www.facebook.com/share/1A6n2Chf5n/?mibextid=wwXIfr',
+  '現貨自動發號', '客服處理交付', '客服處理中', '非即時交付',
+  '自訂金額 NT$50–6000', '多張小額', '逐張', '面額合計須達訂單金額',
+  'apple-rows', 'apple-add-row', 'proof-apple-total',
+  'CPM2 庫存批量匯入', 'bulk-product', 'bulk-file', 'bulk-text', '預覽筆數',
+  'account----password', '送出交付內容',
+  'Apple 點數', '銀行匯款', '待確認', '匯款人姓名', '末五碼',
+  '不接受代收代付', '金額須與訂單金額完全一致', '備註填訂單編號',
+  '退款僅退回原付款帳戶', '管理員後台', '匯出紀錄',
+  'data-admin-tab', 'admin-panel-overview', 'admin-panel-inventory', 'admin-panel-import',
+  '/api/admin/stats', '/api/admin/inventory', '庫存帳號', '顯示密碼', '批次停用',
+  'inv-edit-overlay', '今日營收', '本月營收', '待確認',
+  '購買者：', '售出時間：', 'inv-buyer', 'b.orderNo', 'b.email',
+  'data-inv-status', '已售出將被略過、無法刪除', '批次', '略過',
+  '有問題', '標示問題', '取消標示／編輯備註', 'inv-problem-overlay',
+  'inv-problem-flag', 'inv-problem-note', 'data-inv-problem',
+  'value="problem"', '問題帳號', 'problemItems',
+  '非人為', '可重複開啟', '3MB 以內', 'deliveryRequiresLogin',
+  '帳號資訊請登入後至', 'escHtml(p.variant)', 'orderToken',
+  '匯款成功明細截圖', '匯款人帳號', '收款帳號', '每張序號照片',
+  '避免自己打錯序號', '交付後 30 天刪除', '餘額等無關資訊可以遮住',
+  '截圖可偽造，確認前請核對銀行實際入帳', '刪除證明圖片',
+  'proof-bank-image', 'proof-image',
+  // v11: 公告／購物車／優惠碼會員折扣／後台商品優惠碼設定／低量警告
+  'announcement-bar', 'announcement-close', 'rm-announcement-dismissed', '今日不再顯示',
+  '加入購物車', 'data-add-cart', 'nav-cart', 'cart-badge', 'view-cart', 'rm-cart',
+  'cart-list', 'cart-checkout', '前往結帳', 'data-cart-inc', 'data-cart-dec', 'data-cart-remove',
+  'checkout-items', 'coupon-code', 'coupon-apply', '套用優惠碼', '/api/quote',
+  '先會員折扣、再優惠碼', '登入後顯示會員折扣', '會員折扣', '優惠碼折扣',
+  'member-card', '會員等級', '累積消費', '下一級',
+  'admin-panel-products', 'admin-panel-coupons', 'admin-panel-settings',
+  'data-admin-tab="products"', 'data-admin-tab="coupons"', 'data-admin-tab="settings"',
+  '/api/admin/products', '/api/admin/coupons', '/api/admin/settings', '/api/admin/test-notify', '傳送測試通知', 'admin-content', 'admin-gate', 'updateAdminGate', '此頁僅供管理員使用',
+  '新增商品', '儲存商品', '刪除商品', '新增優惠碼', '停用優惠碼', '啟用優惠碼',
+  '公告橫幅', '啟用會員折扣', '庫存低量門檻', 'set-member-tiers',
+  'lowStock', '庫存低量警告', 'orderItemId', 'data-order-item-id', 'data-fulfill-item',
+  '更多商品', 'more-products', 'data-desc-for', 'product-desc', 'data-price-for',
+  'orderItemsHtml', 'orderDiscountsHtml', 'memberCardHtml', 'renderAnnouncement',
+  'renderCart', 'addToCart', 'goCartCheckout', 'refreshQuote', 'applyCoupon',
+  // v13: Telegram 按鈕／到貨通知／限時特價倒數／黑名單
+  'admin-telegram-webhook', '啟用 Telegram 按鈕', '/api/admin/telegram/enable-webhook',
+  '確認收款發號', '拒絕訂單',
+  '到貨通知我', 'data-stock-alert', '/api/stock-alerts', 'registerStockAlert',
+  '已登記到貨通知', '到貨登記',
+  '限時特價', '特價倒數', 'sale-countdown', 'data-sale-countdown-for',
+  'effectivePrice', 'saleActive', 'priceHtml', 'updateSaleDisplays',
+  'salePriceTwd', 'saleStartAt', 'saleEndAt', 'epochToTaipeiInput', 'taipeiInputToEpoch',
+  'admin-panel-blacklist', 'data-admin-tab="blacklist"', '黑名單',
+  '/api/admin/blacklist', '封鎖此客人', 'data-admin-block', '加入黑名單', '移除黑名單',
+  '此帳號已被限制下單', 'loadAdminBlacklist', 'blockCustomer',
+];
+for (const text of required) check(`contains "${text}"`, html.includes(text));
+const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
+check('checkout payment methods are bank/apple only',
+  JSON.stringify(payValues) === JSON.stringify(['bank', 'apple']), payValues.join(','));
+check('no bank account details in public page/config',
+  !/BANK_TRANSFER_INFO|匯款帳號[:：]\s*\d/.test(html));
+check('does not claim PIN support',
+  !/可設 PIN|可以設 PIN|支援 PIN|設定 PIN 碼/.test(html));
+check('no template-escape accidents ($${)', !html.includes('$${'));
+check('script/style blocks closed',
+  (html.match(/<script[\s>]/g) || []).length === (html.match(/<\/script>/g) || []).length
+  && (html.match(/<style>/g) || []).length === (html.match(/<\/style>/g) || []).length);
+
+// 4) Mobile portrait overflow guards
+check('viewport meta', /name="viewport"[^>]*width=device-width/.test(html));
+check('global box-sizing', html.includes('*{box-sizing:border-box}'));
+check('fluid product grid', html.includes('minmax(min(100%,300px),1fr)'));
+check('table wrapped in overflow-x container',
+  html.includes('class="tablewrap"') && html.includes('overflow-x:auto'));
+const fixedWidths = [...html.matchAll(/(?:^|[;{]\s*)width:\s*(\d{3,})px/g)]
+  .map((m) => Number(m[1])).filter((w) => w > 400);
+check('no fixed widths > 400px', fixedWidths.length === 0, fixedWidths.join(', '));
+
+check('disney plan selector has descendant space (blue frame moves)',
+  html.includes("$$('#disney-plans .plan')") && !html.includes("$$('#disney-plans.plan')")
+  && html.includes('btn.dataset.planId = id'));
+check('mobile nav two-row flex, avatar-only chip, links evenly split',
+  html.includes('class="nav-top"') && html.includes('class="nav-account"')
+  && html.includes('class="nav-links"')
+  && html.includes('.nav{flex-direction:column;align-items:stretch')
+  && html.includes('.nav-top{display:flex;align-items:center;justify-content:space-between')
+  && html.includes('.nav-links a{flex:1 1 0;min-width:0;text-align:center')
+  && html.includes('.user-chip .uemail{display:none}')
+  && !html.includes('.nav nav{display:contents}')
+  && !html.includes('grid-template-columns:1fr 1fr 1fr 1fr auto auto'));
+check('white minimal theme (no dark bg)', html.includes('--bg:#ffffff') && !html.includes('--bg:#0b0d12'));
+check('no customer-facing procurement wording',
+  !/下單後採購|預購採購|採購中|淘寶|上游/.test(html));
+check('no public placeholder contact text', !html.includes('待填'));
+check('facebook contact link wired', html.includes('cfg-contact-fb-link'));
+
+check('cart route registered', html.includes("'cart', 'checkout'") && html.includes("view === 'cart'"));
+check('admin tabs horizontally scrollable on mobile',
+  html.includes('.admin-tabs button{flex:1 0 auto') && html.includes('overflow-x:auto'));
+check('checkout sends items + couponCode',
+  html.includes('items: lines.map') && html.includes('couponCode: appliedCoupon'));
+check('cart cleared only after cart checkout',
+  (html.match(/if \(checkoutFromCart\) \{ saveCart\(\[\]\)/g) || []).length >= 2);
+check('announcement dismissal stored per day',
+  html.includes('rm-announcement-dismissed') && html.includes('dismissed.date === today'));
+check('per-item fulfill sends orderItemId',
+  html.includes('orderItemId: orderItemId || undefined'));
+
+console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
+process.exit(failures ? 1 : 0);
