@@ -677,6 +677,12 @@ async function handleMyOrders(env, request, now) {
       createdAt: o.created_at,
       expiresAt: o.expires_at,
     };
+    if (canReportProof(o, now)) {
+      out.canReportProof = true;
+      const pi = paymentInstructionsFor(env, o);
+      out.paymentInstructions = pi.instructions;
+      out.paymentRules = pi.rules;
+    }
     out.items = await orderItemsView(env, o, now);
     const firstToken = out.items.find((i) => i.deliveryToken);
     if (firstToken) out.deliveryToken = firstToken.deliveryToken;
@@ -1774,9 +1780,20 @@ function sniffImageType(bytes) {
       && dec.decode(bytes.subarray(0, 4)) === 'RIFF'
       && dec.decode(bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
   if (bytes.length >= 12 && dec.decode(bytes.subarray(4, 8)) === 'ftyp') {
-    const brand = dec.decode(bytes.subarray(8, 12));
-    if (['heic', 'heix', 'hevc', 'mif1', 'msf1'].includes(brand)) return 'image/heic';
-    if (brand === 'heif') return 'image/heif';
+    // iPhone HEIC major brands: heic/heix/heim/heis (still), hevc/hevx/
+    // hevm/hevs (sequence), mif1/mif2/msf1 (HEIF container). Also scan the
+    // compatible-brands list in the ftyp box when the major brand is new.
+    const heicBrands = ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx',
+      'hevm', 'hevs', 'mif1', 'mif2', 'msf1'];
+    const boxSize = Math.min(bytes.length,
+      ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0 || 16);
+    const brands = [];
+    for (let off = 8; off + 4 <= Math.max(12, boxSize); off += 4) {
+      if (off === 12) continue; // minor version, not a brand
+      brands.push(dec.decode(bytes.subarray(off, off + 4)));
+    }
+    if (brands.some((b) => heicBrands.includes(b))) return 'image/heic';
+    if (brands.some((b) => ['heif', 'heifs'].includes(b))) return 'image/heif';
   }
   return null;
 }
@@ -1803,35 +1820,71 @@ export async function cleanupProofUploads(env, now) {
   return { proofImagesDeleted: deleted };
 }
 
-async function loadOrderForBuyer(env, orderId, email, orderToken) {
+// Buyer proof auth: order token (checkout page) OR logged-in owner
+// (我的訂單／訂單查詢重新回報付款，orderToken 可能已不在 sessionStorage).
+async function isOrderOwner(env, order, request, now) {
+  if (!request) return false;
+  const { user } = await requireUser(env, request, now);
+  if (!user) return false;
+  return Boolean((order.user_uid && user.uid === order.user_uid)
+    || (!order.user_uid && user.emailVerified
+      && user.email === order.email.toLowerCase()));
+}
+async function loadOrderForBuyer(env, orderId, email, orderToken, request = null, now = Date.now()) {
   const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
     .bind(orderId).first();
-  if (!order || order.email.toLowerCase() !== String(email || '').trim().toLowerCase()) {
-    return { error: json({ error: 'order_not_found' }, 404) };
+  if (!order) {
+    return { error: json({ error: 'order_not_found',
+      message: '查無此訂單，請確認訂單編號與 Email 是否正確。' }, 404) };
   }
-  if (!orderToken || !order.order_token_hash
-      || (await sha256Hex(String(orderToken))) !== order.order_token_hash) {
-    return { error: json({ error: 'invalid_order_token' }, 403) };
+  const tokenOk = Boolean(orderToken && order.order_token_hash
+    && timingSafeEqualHex(await sha256Hex(String(orderToken)), order.order_token_hash));
+  if (tokenOk) {
+    if (order.email.toLowerCase() !== String(email || '').trim().toLowerCase()) {
+      return { error: json({ error: 'order_not_found',
+        message: '查無此訂單，請確認訂單編號與 Email 是否正確。' }, 404) };
+    }
+    return { order };
   }
-  return { order };
+  if (await isOrderOwner(env, order, request, now)) return { order };
+  return { error: json({ error: 'invalid_order_token',
+    message: '無法驗證這筆訂單，請登入下單帳號後從「我的訂單」重新回報付款，或聯絡客服協助。' }, 403) };
+}
+function canReportProof(order, now) {
+  return (order.status === 'pending' || order.status === 'awaiting_confirmation')
+    && !(order.status === 'pending' && order.expires_at < now);
+}
+function paymentInstructionsFor(env, order) {
+  return {
+    instructions: order.payment_method === 'bank'
+      ? (env.BANK_TRANSFER_INFO || '待填：銀行匯款帳號資訊（請聯絡客服確認）')
+      : (env.APPLE_POINTS_INFO || APPLE_POINTS_DEFAULT_INFO),
+    rules: order.payment_method === 'bank'
+      ? '匯款金額須與訂單金額完全一致，備註請填訂單編號。匯款後請上傳匯款成功明細截圖，截圖須清楚顯示匯款人帳號、收款帳號與金額（餘額等無關資訊可遮住）。本店不接受代收代付／第三方匯款；金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。退款僅退回原付款帳戶。'
+      : '超商機台選自訂金額（NT$50–6000），金額與訂單一致最方便；多張點數請逐張手打序號、面額並上傳每張序號照片，合計須達訂單金額。退款僅退回原付款方式。',
+  };
 }
 
 async function handleProofImageUpload(env, orderId, request, now) {
-  if (!env.PROOFS) return json({ error: 'proof_storage_not_configured' }, 503);
+  if (!env.PROOFS) return json({ error: 'proof_storage_not_configured', message: '證明圖片儲存尚未設定，請聯絡客服協助。' }, 503);
   const form = await request.formData().catch(() => null);
-  if (!form) return json({ error: 'invalid_form' }, 400);
+  if (!form) return json({ error: 'invalid_form', message: '上傳資料不完整，請重新選擇圖片再送出。' }, 400);
   const { order, error } = await loadOrderForBuyer(
-    env, orderId, form.get('email'), form.get('orderToken'));
+    env, orderId, form.get('email'), form.get('orderToken'), request, now);
   if (error) return error;
-  if (order.status === 'delivered') return json({ error: 'already_delivered' }, 409);
+  if (order.status === 'delivered') return json({ error: 'already_delivered',
+    message: '此訂單已交付，不需再上傳付款證明。' }, 409);
   if (order.status === 'rejected' || order.status === 'failed') {
-    return json({ error: 'order_closed' }, 409);
+    return json({ error: 'order_closed',
+      message: '此訂單已取消，無法上傳付款證明，如已付款請聯絡客服。' }, 409);
   }
   if (order.status === 'pending' && order.expires_at < now) {
-    return json({ error: 'order_expired' }, 410);
+    return json({ error: 'order_expired',
+      message: '此訂單已逾期取消，無法上傳付款證明，如已付款請聯絡客服。' }, 410);
   }
   const kind = PROOF_KIND_BY_METHOD[order.payment_method];
-  if (!kind) return json({ error: 'proof_image_not_supported' }, 400);
+  if (!kind) return json({ error: 'proof_image_not_supported',
+    message: '此訂單付款方式不支援上傳證明圖片，請聯絡客服。' }, 400);
   // Apple 點數 may be many small cards: one photo per serial, addressed by
   // slotIndex. Bank receipt is always slot 0.
   const slotIndex = kind === 'apple_serial'
@@ -1840,24 +1893,28 @@ async function handleProofImageUpload(env, orderId, request, now) {
 
   const file = form.get('file');
   if (!file || typeof file.arrayBuffer !== 'function') {
-    return json({ error: 'missing_file' }, 400);
+    return json({ error: 'missing_file',
+      message: '請選擇付款證明圖片後再送出。' }, 400);
   }
   if (file.size > PROOF_IMAGE_MAX_BYTES) {
-    return json({ error: 'file_too_large', maxBytes: PROOF_IMAGE_MAX_BYTES }, 413);
-  }
-  const declared = String(file.type || '').toLowerCase();
-  if (!PROOF_IMAGE_TYPES[declared]) {
-    return json({ error: 'invalid_image_type' }, 400);
+    return json({ error: 'file_too_large', maxBytes: PROOF_IMAGE_MAX_BYTES,
+      message: '圖片超過 3MB，請壓縮或重新截圖後再上傳。' }, 413);
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes.length === 0) return json({ error: 'missing_file' }, 400);
+  if (bytes.length === 0) return json({ error: 'missing_file',
+    message: '請選擇付款證明圖片後再送出。' }, 400);
   if (bytes.length > PROOF_IMAGE_MAX_BYTES) {
-    return json({ error: 'file_too_large', maxBytes: PROOF_IMAGE_MAX_BYTES }, 413);
+    return json({ error: 'file_too_large', maxBytes: PROOF_IMAGE_MAX_BYTES,
+      message: '圖片超過 3MB，請壓縮或重新截圖後再上傳。' }, 413);
   }
-  // Trust magic bytes over the declared type (renamed non-images rejected).
+  // Magic bytes decide, declared type is ignored: iOS/WKWebView declares
+  // HEIC photos as heic/heif/jpeg or even empty/octet-stream depending on
+  // the picker, so requiring declared === sniffed rejected real iPhone
+  // photos. Renamed non-images still fail the sniff.
   const sniffed = sniffImageType(bytes);
-  if (!sniffed || sniffed !== declared) {
-    return json({ error: 'invalid_image_type' }, 400);
+  if (!sniffed || !PROOF_IMAGE_TYPES[sniffed]) {
+    return json({ error: 'invalid_image_type',
+      message: '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片（截圖最穩）。' }, 400);
   }
 
   // Per-order upload cap (v14 counter, atomic increment): stops KV write
@@ -1902,22 +1959,19 @@ async function handleProofImageUpload(env, orderId, request, now) {
 // Buyer submits proof after paying manually. The proof (especially Apple
 // 點數序號) is AES-GCM encrypted at rest and only decrypted for the admin
 // order list; it is never written to logs in plaintext.
-async function handlePaymentProof(env, orderId, body, now) {
-  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
-    .bind(orderId).first();
-  if (!order || order.email.toLowerCase() !== String(body.email || '').trim().toLowerCase()) {
-    return json({ error: 'order_not_found' }, 404);
-  }
-  if (!body.orderToken || !order.order_token_hash
-      || (await sha256Hex(String(body.orderToken))) !== order.order_token_hash) {
-    return json({ error: 'invalid_order_token' }, 403);
-  }
-  if (order.status === 'delivered') return json({ error: 'already_delivered' }, 409);
+async function handlePaymentProof(env, orderId, body, now, request = null) {
+  const { order, error: authError } = await loadOrderForBuyer(
+    env, orderId, body.email, body.orderToken, request, now);
+  if (authError) return authError;
+  if (order.status === 'delivered') return json({ error: 'already_delivered',
+    message: '此訂單已交付，不需再回報付款。' }, 409);
   if (order.status === 'rejected' || order.status === 'failed') {
-    return json({ error: 'order_closed' }, 409);
+    return json({ error: 'order_closed',
+      message: '此訂單已取消，無法回報付款，如已付款請聯絡客服。' }, 409);
   }
   if (order.status === 'pending' && order.expires_at < now) {
-    return json({ error: 'order_expired' }, 410);
+    return json({ error: 'order_expired',
+      message: '此訂單已逾期取消，無法回報付款，如已付款請聯絡客服。' }, 410);
   }
   // Proof image(s) are mandatory for both methods (Chang's requirement):
   // bank = 匯款成功明細截圖, apple = one 序號照片 per serial entry.
@@ -1944,10 +1998,10 @@ async function handlePaymentProof(env, orderId, body, now) {
     const amount = Number(proof.amount);
     const paidAtText = String(proof.paidAtText || '').trim().slice(0, 60);
     const payerName = String(proof.payerName || '').trim().slice(0, 60);
-    if (!/^\d{5}$/.test(lastFive)) return json({ error: 'invalid_last_five' }, 400);
-    if (!Number.isFinite(amount) || amount <= 0) return json({ error: 'invalid_amount' }, 400);
-    if (!paidAtText) return json({ error: 'missing_paid_at' }, 400);
-    if (!payerName) return json({ error: 'missing_payer_name' }, 400);
+    if (!/^\d{5}$/.test(lastFive)) return json({ error: 'invalid_last_five', message: '請填寫匯款帳號末五碼（5 位數字）。' }, 400);
+    if (!Number.isFinite(amount) || amount <= 0) return json({ error: 'invalid_amount', message: '請填寫匯款金額。' }, 400);
+    if (!paidAtText) return json({ error: 'missing_paid_at', message: '請填寫匯款時間。' }, 400);
+    if (!payerName) return json({ error: 'missing_payer_name', message: '請填寫匯款人姓名。' }, 400);
     proofImageIds = [proofImages[0].id];
     normalized = { method: 'bank', lastFive, amount, paidAtText, payerName, proofUploadId: proofImages[0].id };
   } else {
@@ -1959,7 +2013,7 @@ async function handlePaymentProof(env, orderId, body, now) {
       rawEntries = [{ serial: proof.serial, amount: order.total_twd, proofUploadId: proofImages[0].id }];
     }
     if (!rawEntries || rawEntries.length === 0 || rawEntries.length > 50) {
-      return json({ error: 'invalid_serial_entries' }, 400);
+      return json({ error: 'invalid_serial_entries', message: '請填寫 Apple 點數序號與面額。' }, 400);
     }
     const imageById = new Map(proofImages.map((u) => [u.id, u]));
     const usedImageIds = new Set();
@@ -2068,12 +2122,7 @@ async function handlePaymentInstructions(env, orderId, token) {
     status: order.status,
     totalTwd: order.total_twd,
     paymentMethod: order.payment_method,
-    instructions: order.payment_method === 'bank'
-      ? (env.BANK_TRANSFER_INFO || '待填：銀行匯款帳號資訊（請聯絡客服確認）')
-      : (env.APPLE_POINTS_INFO || APPLE_POINTS_DEFAULT_INFO),
-    rules: order.payment_method === 'bank'
-      ? '匯款金額須與訂單金額完全一致，備註請填訂單編號。匯款後請上傳匯款成功明細截圖，截圖須清楚顯示匯款人帳號、收款帳號與金額（餘額等無關資訊可遮住）。本店不接受代收代付／第三方匯款；金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。退款僅退回原付款帳戶。'
-      : '超商機台選自訂金額（NT$50–6000），金額與訂單一致最方便；多張點數請逐張手打序號、面額並上傳每張序號照片，合計須達訂單金額。退款僅退回原付款方式。',
+    ...paymentInstructionsFor(env, order),
     proofImageRequired: true,
     proofImageKind: PROOF_KIND_BY_METHOD[order.payment_method] || null,
   });
@@ -2209,6 +2258,13 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
     out.udid = order.udid || null;
     out.signTool = order.sign_tool || null;
     out.signToolLabel = signToolLabel(order.sign_tool);
+    out.email = order.email;
+    if (canReportProof(order, now)) {
+      out.canReportProof = true;
+      const pi = paymentInstructionsFor(env, order);
+      out.paymentInstructions = pi.instructions;
+      out.paymentRules = pi.rules;
+    }
   }
   return json({ order: out });
 }
@@ -3328,7 +3384,7 @@ async function handleAdmin(env, request, path, now) {
       await deleteProofUpload(env, row);
       return json({ ok: true, deleted: row.id });
     }
-    if (!env.PROOFS) return json({ error: 'proof_storage_not_configured' }, 503);
+    if (!env.PROOFS) return json({ error: 'proof_storage_not_configured', message: '證明圖片儲存尚未設定，請聯絡客服協助。' }, 503);
     const body = await proofGetBody(env, row.r2_key);
     if (!body) return json({ error: 'proof_object_missing' }, 404);
     return new Response(body, {
@@ -3353,7 +3409,7 @@ async function handleAdmin(env, request, path, now) {
         message: '訂單尚未進入客服處理中，請先確認收款再上傳交付檔案。' }, 409);
     }
     const form = await request.formData().catch(() => null);
-    if (!form) return json({ error: 'invalid_form' }, 400);
+    if (!form) return json({ error: 'invalid_form', message: '上傳資料不完整，請重新選擇圖片再送出。' }, 400);
     const file = form.get('file');
     if (!file || typeof file.arrayBuffer !== 'function') {
       return json({ error: 'missing_file', message: '請選擇要上傳的交付檔案。' }, 400);
@@ -3726,7 +3782,7 @@ export async function handleRequest(request, env, now = Date.now()) {
     if (proofMatch && request.method === 'POST') {
       const body = await request.json().catch(() => ({}));
       return withCors(await handlePaymentProof(
-        env, decodeURIComponent(proofMatch[1]), body, now));
+        env, decodeURIComponent(proofMatch[1]), body, now, request));
     }
 
     // [未啟用 / future] NewebPay webhook — dormant until gateway is enabled.
