@@ -646,7 +646,7 @@ footer a{color:var(--text)}
                 <li>匯款金額</li>
                 <li>交易時間（如畫面有顯示）</li>
               </ul>
-              <div>餘額等無關資訊可以遮住，但上述帳號與金額須清楚。截圖僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，8MB 以內。</div>
+              <div>餘額等無關資訊可以遮住，但上述帳號與金額須清楚。截圖僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，3MB 以內。</div>
             </div>
             <label for="proof-bank-image">匯款明細截圖</label>
             <input type="file" id="proof-bank-image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif">
@@ -654,7 +654,7 @@ footer a{color:var(--text)}
           </div>
           <div id="proof-apple" style="display:none">
             <div class="checklist"><b>Apple 點數付款說明</b>
-              <div>超商機台選<b>自訂金額 NT$50–6000</b>（也有 NT$300 面額），金額與訂單一致最方便。多張小額點數也可以（例如多張 NT$50），請<b>逐張</b>填寫序號、面額，並上傳每張清楚顯示序號的照片，避免自己打錯序號；面額合計須達訂單金額。照片僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，單張 8MB 以內。</div>
+              <div>超商機台選<b>自訂金額 NT$50–6000</b>（也有 NT$300 面額），金額與訂單一致最方便。多張小額點數也可以（例如多張 NT$50），請<b>逐張</b>填寫序號、面額，並上傳每張清楚顯示序號的照片，避免自己打錯序號；面額合計須達訂單金額。照片僅供核對付款、不會公開，交付後 30 天刪除。支援 JPG／PNG／WebP／HEIC，單張 3MB 以內。</div>
             </div>
             <div id="apple-rows"></div>
             <button class="btn small ghost" id="apple-add-row" type="button">＋ 再加一張點數</button>
@@ -682,7 +682,7 @@ footer a{color:var(--text)}
   <section><div class="wrap">
     <div class="panel">
       <h2>訂單查詢</h2>
-      <p class="sub">輸入訂單編號與下單 Email，查詢付款與交付狀態。</p>
+      <p class="sub">輸入訂單編號與下單 Email，查詢付款與交付狀態。帳號資訊請登入後至「我的訂單」查看。</p>
       <form id="status-form" novalidate>
         <label for="st-order">訂單編號</label>
         <input type="text" id="st-order" autocomplete="off" placeholder="下單完成後顯示的訂單編號">
@@ -1095,7 +1095,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-6</div>
+    <div class="version">v2026.12.13-7</div>
   </div>
 </footer>
 
@@ -1412,8 +1412,6 @@ let html = '<div class="order-item"><span><b>' + escHtml(it.productName)
 if (withDelivery && it.deliveryToken) {
 html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
-} else if (withDelivery && it.deliveryViewed) {
-html += '<p class="sub" style="margin:4px 0 8px">此品項交付內容已被開啟過。如需協助請聯絡客服。</p>';
 }
 return html;
 }).join('') + '</div>';
@@ -1708,8 +1706,6 @@ const itemTokens = items.some((it) => it.deliveryToken);
 if (!itemTokens && o.deliveryToken) {
 html += '<p style="margin:10px 0 0"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(o.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
-} else if (!itemTokens && o.deliveryViewed && !items.some((it) => it.deliveryViewed)) {
-html += '<p class="sub" style="margin:10px 0 0">交付內容已被開啟過。如需協助請聯絡客服。</p>';
 }
 if (o.status === 'pending') {
 html += '<p class="sub" style="margin:10px 0 0">尚未完成付款回報，請至<a href="#/order-status">訂單查詢</a>確認狀態，或聯絡客服協助。</p>';
@@ -1736,7 +1732,7 @@ btn.dataset.planId = id;
 const currentPlan = ($('#disney-buy') && $('#disney-buy').dataset.buy) || 'disney-30';
 btn.setAttribute('aria-pressed', id === currentPlan ? 'true' : 'false');
 btn.disabled = PRODUCTS[id].available === false;
-btn.innerHTML = '<div class="d">' + p.variant + '</div>'
+btn.innerHTML = '<div class="d">' + escHtml(p.variant) + '</div>'
 + '<div class="p">' + (saleActive(p)
 ? '<span class="was">' + nt(p.price) + '</span>' + nt(p.salePriceTwd) : nt(p.price)) + '</div>'
 + '<div class="m">每月約 ' + nt(Math.round(effectivePrice(p) / (days / 30))) + '</div>';
@@ -2229,12 +2225,12 @@ window.scrollTo({ top: 0 });
 }
 
 const PROOF_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-const PROOF_IMAGE_MAX = 8 * 1024 * 1024;
+const PROOF_IMAGE_MAX = 3 * 1024 * 1024;
 let demoProofImageUrl = '';
 function validateProofImage(file, label) {
 if (!file) return label || '請上傳付款證明圖片。';
 if (!PROOF_IMAGE_TYPES.includes(file.type)) return '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。';
-if (file.size > PROOF_IMAGE_MAX) return '圖片超過 8MB，請壓縮或重新截圖後再上傳。';
+if (file.size > PROOF_IMAGE_MAX) return '圖片超過 3MB，請壓縮或重新截圖後再上傳。';
 return '';
 }
 function bindProofPreviewEl(input, img) {
@@ -2360,7 +2356,7 @@ method: 'POST', body: form,
 });
 const data = await res.json().catch(() => ({}));
 if (!res.ok) {
-throw new Error(data.error === 'file_too_large' ? '圖片超過 8MB，請壓縮後再上傳。'
+throw new Error(data.error === 'file_too_large' ? '圖片超過 3MB，請壓縮後再上傳。'
 : data.error === 'invalid_image_type' ? '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。'
 : '證明圖片上傳失敗，請稍後再試。');
 }
@@ -2511,9 +2507,19 @@ showMsg('#status-msg', '示範模式：查無此訂單。正式上線後可查�
 return;
 }
 try {
+const lastOrder = JSON.parse(sessionStorage.getItem('rm-last-order') || 'null');
+const statusParams = new URLSearchParams({ email });
+if (lastOrder && lastOrder.id === orderId && lastOrder.orderToken) {
+statusParams.set('orderToken', lastOrder.orderToken);
+}
+const statusHeaders = {};
+if (currentUser) {
+const idToken = await getIdToken();
+if (idToken) statusHeaders.authorization = 'Bearer ' + idToken;
+}
 const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/orders/' + encodeURIComponent(orderId)
-+ '/status?email=' + encodeURIComponent(email));
++ '/status?' + statusParams.toString(), { headers: statusHeaders });
 const data = await res.json().catch(() => ({}));
 if (!res.ok) {
 showMsg('#status-msg', data.message
@@ -2532,8 +2538,8 @@ const items = orderItemsOf(o);
 if (!items.some((it) => it.deliveryToken) && o.deliveryToken) {
 html += '<p style="margin-top:14px"><a class="btn" href="#/delivery?token='
 + encodeURIComponent(o.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
-} else if (!items.some((it) => it.deliveryToken || it.deliveryViewed) && o.deliveryViewed) {
-html += '<p class="sub" style="margin-top:14px">交付內容已被開啟過。如需協助請聯絡客服。</p>';
+} else if (o.deliveryRequiresLogin) {
+html += '<p class="sub" style="margin-top:14px">帳號資訊請登入後至<a href="#/my-orders">我的訂單</a>查看（為保護帳號安全，訂單查詢不直接顯示交付連結）。</p>';
 }
 box.innerHTML = html;
 $('#status-msg').className = 'msg';
