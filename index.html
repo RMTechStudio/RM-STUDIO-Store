@@ -1178,7 +1178,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-4</div>
+    <div class="version">v2026.12.14-5</div>
   </div>
 </footer>
 
@@ -1865,11 +1865,15 @@ if (!itemTokens && o.deliveryToken) {
 html += '<p style="margin:10px 0 0"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(o.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 }
-if (o.status === 'pending') {
-html += '<p class="sub" style="margin:10px 0 0">尚未完成付款回報，請至<a href="#/order-status">訂單查詢</a>確認狀態，或聯絡客服協助。</p>';
+if (o.canReportProof) {
+html += proofReportButtonHtml(o);
+} else if (o.status === 'pending') {
+html += '<p class="sub" style="margin:10px 0 0">此訂單已逾期或無法回報付款，如已付款請聯絡客服協助。</p>';
 }
 return html + '</div>';
 }).join('');
+$$('[data-report-proof]').forEach((btn) => btn.addEventListener('click',
+() => openProofReport(btn.dataset.reportProof)));
 } catch (err) {
 showMsg('#my-orders-msg', (err && err.message && err.message !== 'load failed')
 ? err.message : '連不上商店伺服器，請稍後再試。', 'err');
@@ -2494,11 +2498,47 @@ window.scrollTo({ top: 0 });
 const PROOF_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const PROOF_IMAGE_MAX = 3 * 1024 * 1024;
 let demoProofImageUrl = '';
+function proofImageExtOk(file) {
+return /\.(jpe?g|png|webp|heic|heif)$/i.test((file && file.name) || '');
+}
 function validateProofImage(file, label) {
 if (!file) return label || '請上傳付款證明圖片。';
-if (!PROOF_IMAGE_TYPES.includes(file.type)) return '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。';
-if (file.size > PROOF_IMAGE_MAX) return '圖片超過 3MB，請壓縮或重新截圖後再上傳。';
+// iOS/WKWebView may report HEIC photos with empty/octet-stream type;
+// backend sniffs magic bytes, so accept by extension here.
+const typeOk = PROOF_IMAGE_TYPES.includes(file.type)
+|| (!file.type || file.type === 'application/octet-stream') && proofImageExtOk(file);
+if (!typeOk) return '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片（截圖最穩）。';
 return '';
+}
+async function prepareProofFile(file) {
+// iPhone photos often exceed 3MB: downscale to JPEG in-browser when
+// possible (Safari can decode HEIC); fall back to the original file.
+if (!file || file.size <= PROOF_IMAGE_MAX) return file;
+try {
+const url = URL.createObjectURL(file);
+const img = await new Promise((resolve, reject) => {
+const el = new Image();
+el.onload = () => resolve(el);
+el.onerror = reject;
+el.src = url;
+});
+const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+const canvas = document.createElement('canvas');
+canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+URL.revokeObjectURL(url);
+const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+if (blob && blob.size <= PROOF_IMAGE_MAX) {
+return new File([blob], 'proof.jpg', { type: 'image/jpeg' });
+}
+} catch { /* fall through */ }
+throw new Error('圖片超過 3MB 且無法自動壓縮，請重新截圖或壓縮後再上傳。');
+}
+function showProofError(text) {
+showMsg('#proof-msg', text, 'err');
+const el = $('#proof-msg');
+if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function bindProofPreviewEl(input, img) {
 if (!input || !img) return;
@@ -2506,8 +2546,12 @@ input.addEventListener('change', () => {
 const file = input.files && input.files[0];
 if (!file) { img.style.display = 'none'; img.removeAttribute('src'); return; }
 const err = validateProofImage(file);
-if (err) { showMsg('#proof-msg', err, 'err'); return; }
+if (err) { showProofError(err); return; }
+if (file.size > PROOF_IMAGE_MAX) {
+showMsg('#proof-msg', '圖片超過 3MB，送出時會自動壓縮，請確認畫面清楚後按送出。', 'info');
+} else {
 $('#proof-msg').className = 'msg';
+}
 try {
 img.src = URL.createObjectURL(file);
 img.style.display = 'block';
@@ -2611,22 +2655,49 @@ r.readAsDataURL(file);
 });
 } catch { return ''; }
 }
+const PROOF_ERROR_TEXT = {
+file_too_large: '圖片超過 3MB，請壓縮或重新截圖後再上傳。',
+invalid_image_type: '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片（截圖最穩）。',
+missing_file: '請選擇付款證明圖片後再送出。',
+invalid_order_token: '無法驗證這筆訂單，請登入下單帳號後從「我的訂單」重新回報付款，或聯絡客服協助。',
+order_not_found: '查無此訂單，請確認訂單編號與 Email 是否正確。',
+order_expired: '此訂單已逾期取消，無法回報付款，如已付款請聯絡客服。',
+order_closed: '此訂單已取消，無法回報付款，如已付款請聯絡客服。',
+already_delivered: '此訂單已交付，不需再回報付款。',
+proof_submit_limit: '付款證明已達送出上限，請聯絡客服協助。',
+proof_upload_limit: '此訂單圖片上傳次數已達上限，請聯絡客服協助。',
+proof_image_required: '請先上傳付款證明圖片後再送出。',
+internal_error: '伺服器忙碌，請稍後再試。',
+};
+function proofApiError(data, fallback) {
+return new Error((data && (data.message || PROOF_ERROR_TEXT[data.error]))
+|| fallback);
+}
+async function proofAuthHeaders(extra) {
+const headers = { ...(extra || {}) };
+if (currentUser) {
+const idToken = await getIdToken().catch(() => '');
+if (idToken) headers.authorization = 'Bearer ' + idToken;
+}
+return headers;
+}
 async function uploadProofImage(file, slotIndex) {
 const form = new FormData();
 form.set('email', currentOrder.email);
-form.set('orderToken', currentOrder.orderToken);
+form.set('orderToken', currentOrder.orderToken || '');
 form.set('slotIndex', String(slotIndex || 0));
-form.set('file', file);
-const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
+form.set('file', await prepareProofFile(file));
+let res;
+try {
+res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/orders/' + encodeURIComponent(currentOrder.id) + '/proof-image', {
-method: 'POST', body: form,
+method: 'POST', body: form, headers: await proofAuthHeaders(),
 });
-const data = await res.json().catch(() => ({}));
-if (!res.ok) {
-throw new Error(data.error === 'file_too_large' ? '圖片超過 3MB，請壓縮後再上傳。'
-: data.error === 'invalid_image_type' ? '圖片格式不支援，請上傳 JPG／PNG／WebP／HEIC 圖片。'
-: '證明圖片上傳失敗，請稍後再試。');
+} catch {
+throw new Error('連不上商店伺服器，證明圖片尚未上傳，請確認網路後再試。');
 }
+const data = await res.json().catch(() => ({}));
+if (!res.ok) throw proofApiError(data, '證明圖片上傳失敗，請稍後再試。');
 return data.proofUploadId;
 }
 function proofDoneText() {
@@ -2652,18 +2723,18 @@ lastFive: $('#proof-lastfive').value.trim(),
 amount: Number($('#proof-amount').value),
 paidAtText: $('#proof-time').value.trim(),
 };
-if (!proof.payerName) { showMsg('#proof-msg', '請填寫匯款人姓名。', 'err'); return; }
-if (!/^\d{5}$/.test(proof.lastFive)) { showMsg('#proof-msg', '請填寫匯款帳號末五碼（5 位數字）。', 'err'); return; }
-if (!proof.amount || proof.amount <= 0) { showMsg('#proof-msg', '請填寫匯款金額。', 'err'); return; }
-if (!proof.paidAtText) { showMsg('#proof-msg', '請填寫匯款時間。', 'err'); return; }
+if (!proof.payerName) { showProofError('請填寫匯款人姓名。'); return; }
+if (!/^\d{5}$/.test(proof.lastFive)) { showProofError('請填寫匯款帳號末五碼（5 位數字）。'); return; }
+if (!proof.amount || proof.amount <= 0) { showProofError('請填寫匯款金額。'); return; }
+if (!proof.paidAtText) { showProofError('請填寫匯款時間。'); return; }
 const input = $('#proof-bank-image');
 bankFile = input && input.files && input.files[0] ? input.files[0] : null;
 const imgErr = validateProofImage(bankFile,
 '請上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。');
-if (imgErr) { showMsg('#proof-msg', imgErr, 'err'); return; }
+if (imgErr) { showProofError(imgErr); return; }
 } else {
 appleCollected = collectAppleEntries();
-if (appleCollected.error) { showMsg('#proof-msg', appleCollected.error, 'err'); return; }
+if (appleCollected.error) { showProofError(appleCollected.error); return; }
 }
 if (demoMode) {
 if (bankFile) {
@@ -2704,17 +2775,22 @@ entries.push({ serial: e.serial, amount: e.amount, proofUploadId });
 proof = { entries, totalAmount: appleCollected.totalAmount };
 }
 btn.textContent = '送出付款資訊中…';
-const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
+let res;
+try {
+res = await fetch(CONFIG.API_BASE.replace(/\/$/, '')
 + '/api/orders/' + encodeURIComponent(currentOrder.id) + '/payment-proof', {
 method: 'POST',
-headers: { 'content-type': 'application/json' },
-body: JSON.stringify({ email: currentOrder.email, orderToken: currentOrder.orderToken, proof }),
+headers: await proofAuthHeaders({ 'content-type': 'application/json' }),
+body: JSON.stringify({ email: currentOrder.email, orderToken: currentOrder.orderToken || '', proof }),
 });
+} catch {
+throw new Error('連不上商店伺服器，付款資訊尚未送出，請確認網路後再試。');
+}
 const data = await res.json().catch(() => ({}));
-if (!res.ok) throw new Error(data.message || data.error || 'proof failed');
+if (!res.ok) throw proofApiError(data, '付款資訊送出失敗，請確認資料後再試，或聯絡客服協助。');
 showProofDone(proofDoneText());
 } catch (err) {
-showMsg('#proof-msg', (err && err.message) || '送出失敗，請確認資料後再試，或聯絡客服協助。', 'err');
+showProofError((err && err.message) || '送出失敗，請確認資料後再試，或聯絡客服協助。');
 } finally {
 btn.disabled = false;
 btn.textContent = '送出付款資訊';
@@ -2724,6 +2800,34 @@ function showProofDone(text) {
 $('#proof-form').style.display = 'none';
 $('#proof-done').style.display = '';
 $('#proof-done-text').textContent = text;
+$('#proof-done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+/* 重新回報付款：我的訂單／訂單查詢（本人登入或 orderToken）待付款訂單入口 */
+let proofReportOrders = {};
+function openProofReport(orderId) {
+const o = proofReportOrders[orderId];
+if (!o) return;
+const last = JSON.parse(sessionStorage.getItem('rm-last-order') || 'null');
+currentOrder = {
+id: o.id, email: o.email || (currentUser && currentUser.email) || '',
+productId: o.productId, items: o.items || [],
+paymentMethod: o.paymentMethod || o.payment_method || 'bank',
+totalTwd: o.totalTwd ?? o.total_twd,
+orderToken: (last && last.id === o.id && last.orderToken) || '',
+};
+location.hash = '#/checkout';
+route();
+showPaymentInstructions((o.paymentInstructions || '請依下單時取得的付款說明付款後回報。')
++ (o.paymentRules ? '\n\n' + o.paymentRules : ''));
+if (o.status === 'awaiting_confirmation') {
+showMsg('#proof-msg', '此訂單已回報付款（待確認）。如需更正，可重新送出付款證明（最多 2 次）。', 'info');
+}
+}
+function proofReportButtonHtml(o) {
+if (!o.canReportProof) return '';
+proofReportOrders[o.id] = o;
+return '<p style="margin:10px 0 0"><button class="btn small" type="button" data-report-proof="'
++ escHtml(o.id) + '">回報付款／上傳付款證明</button></p>';
 }
 
 /* ---------------- 訂單查詢 ---------------- */
@@ -2808,7 +2912,13 @@ html += '<p style="margin-top:14px"><a class="btn" href="#/delivery?token='
 } else if (o.deliveryRequiresLogin) {
 html += '<p class="sub" style="margin-top:14px">帳號資訊請登入後至<a href="#/my-orders">我的訂單</a>查看（為保護帳號安全，訂單查詢不直接顯示交付連結）。</p>';
 }
+if (o.canReportProof) html += proofReportButtonHtml({ ...o, email });
+else if (o.status === 'pending') {
+html += '<p class="sub" style="margin-top:14px">尚未完成付款回報。請登入下單帳號後至<a href="#/my-orders">我的訂單</a>回報付款，或聯絡客服協助。</p>';
+}
 box.innerHTML = html;
+$$('[data-report-proof]').forEach((btn) => btn.addEventListener('click',
+() => openProofReport(btn.dataset.reportProof)));
 $('#status-msg').className = 'msg';
 } catch {
 showMsg('#status-msg', '連不上商店伺服器，請稍後再試。', 'err');
