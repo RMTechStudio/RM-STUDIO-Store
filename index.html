@@ -1095,7 +1095,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-4</div>
+    <div class="version">v2026.12.13-5</div>
   </div>
 </footer>
 
@@ -1636,10 +1636,10 @@ try {
 await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
 location.hash = '#/my-orders'; route();
 } catch (err) {
-if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment' || err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
 /* 不用 signInWithRedirect：authDomain 與商店不同網域，Safari/內建瀏覽器
    分割 storage 會讓 redirect 回來找不到 initial state 而卡在錯誤頁。 */
-showMsg('#auth-msg', 'Google 登入彈出視窗被瀏覽器擋下了。請允許本站彈出視窗後再試一次，或改用下方 Email 註冊／登入。', 'err');
+showMsg('#auth-msg', 'Google 登入視窗沒開起來（被 Safari 擋下或已關閉）。請再點一次「使用 Google 登入」；若還是不行，到 iPhone「設定 → Safari」關閉「阻擋彈出式視窗」，或直接改用下方 Email 註冊／登入（最快）。', 'err');
 } else {
 showMsg('#auth-msg', authErrorText(err), 'err');
 }
