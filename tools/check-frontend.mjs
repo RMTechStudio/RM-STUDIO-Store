@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-2',
+  'v2026.12.14-3',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -111,6 +111,17 @@ const required = [
   'admin-panel-blacklist', 'data-admin-tab="blacklist"', '黑名單',
   '/api/admin/blacklist', '封鎖此客人', 'data-admin-block', '加入黑名單', '移除黑名單',
   '此帳號已被限制下單', 'loadAdminBlacklist', 'blockCustomer',
+  // v2026.12.14-3: 簽名工具選擇 + 證書僅匯款 + 交付檔案
+  '簽名工具（必選）', 'name="sign-tool"', 'value="quanneng"', 'value="wanneng"',
+  'value="gbox"', 'value="rm-sign"', 'value="files-only"',
+  '全能簽', '萬能簽', 'GBox', 'RM 簽', '只要證書檔案',
+  'SIGN_TOOL_LABELS', 'currentSignTool', 'signTool: orderSignTool',
+  '證書商品僅接受銀行匯款，不接受 Apple 點數付款',
+  'pay-apple', 'appleRadio.disabled = hasCert',
+  'delivery-files', 'data-delivery-file', 'downloadDeliveryFile', 'deliveryFilesHtml',
+  'data-delivery-file-upload', 'data-delivery-file-delete', 'adminUploadDeliveryFile',
+  'adminDeleteDeliveryFile', '/delivery-files', '上傳交付檔案', '刪除檔案',
+  'accept=".p12,.mobileprovision,.zip,.txt"', '交付檔案（可重複下載',
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
@@ -164,6 +175,12 @@ check('announcement dismissal stored per day',
   html.includes('rm-announcement-dismissed') && html.includes('dismissed.date === today'));
 check('per-item fulfill sends orderItemId',
   html.includes('orderItemId: orderItemId || undefined'));
+check('cert bank-only warning on both cert cards + checkout (>=3)',
+  (html.match(/證書商品僅接受銀行匯款，不接受 Apple 點數付款/g) || []).length >= 3,
+  String((html.match(/證書商品僅接受銀行匯款，不接受 Apple 點數付款/g) || []).length));
+check('sign tool radios five options',
+  JSON.stringify([...html.matchAll(/name="sign-tool" value="([^"]+)"/g)].map((m) => m[1]))
+    === JSON.stringify(['rm-sign', 'quanneng', 'wanneng', 'gbox', 'files-only']));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
