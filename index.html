@@ -387,12 +387,13 @@ footer a{color:var(--text)}
   <div class="hero">
     <div class="wrap">
       <p class="eyebrow">RM STUDIO 數位商品商店</p>
-      <h1>遊戲成品號・影音共享位置<br><span class="hl">CPM2 現貨自動發號</span></h1>
-      <p>RM STUDIO 經營遊戲帳號多年，現在把商品搬上網站：選好商品下單，用銀行匯款或 Apple 點數付款。CPM2 成品號為現貨，客服確認收款後系統自動發號；Disney+ 共享位置付款確認後由客服處理交付，請稍候客服通知。價格、規格、保固規則全部公開標示。</p>
+      <h1>遊戲成品號・影音共享位置・iOS 證書<br><span class="hl">CPM2 現貨自動發號</span></h1>
+      <p>RM STUDIO 經營遊戲帳號多年，現在把商品搬上網站：選好商品下單，用銀行匯款或 Apple 點數付款。CPM2 成品號為現貨，客服確認收款後系統自動發號；Disney+ 共享位置與 iOS 個人證書付款確認後由客服處理交付，請稍候客服通知。價格、規格、保固規則全部公開標示。</p>
       <div class="badges">
         <span class="badge"><b>銀行匯款</b>／Apple 點數</span>
         <span class="badge">CPM2 <b>現貨自動發號</b></span>
         <span class="badge">Disney+ <b>客服處理交付</b></span>
+        <span class="badge">iOS 證書 <b>保固期內掉簽免費補發</b></span>
         <span class="badge">期限內<b>非人為問題免費補號</b></span>
         <span class="badge">客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener"><b>Facebook 私訊</b></a>（客服時間內處理）</span>
       </div>
@@ -403,7 +404,7 @@ footer a{color:var(--text)}
   <section id="products">
     <div class="wrap">
       <h2>商品與售價</h2>
-      <p class="sub">所有價格為新台幣（NT$）。付款方式：銀行匯款、Apple 點數。CPM2 現貨自動發號；Disney+ 付款確認後由客服處理交付，請稍候客服通知。</p>
+      <p class="sub">所有價格為新台幣（NT$）。付款方式：銀行匯款、Apple 點數。CPM2 現貨自動發號；Disney+ 與 iOS 個人證書付款確認後由客服處理交付，請稍候客服通知。</p>
       <div class="grid">
         <article class="card">
           <div class="card-media">CPM2</div>
@@ -475,6 +476,52 @@ footer a{color:var(--text)}
           <div class="card-actions">
             <button class="btn" id="disney-buy" data-buy="disney-30">立即購買</button>
             <button class="btn ghost" id="disney-add-cart" data-add-cart="disney-30">加入購物車</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-media">iOS 證書</div>
+          <h3>iOS 個人證書（iPhone）</h3>
+          <div class="variant">綁一台 iPhone・效期約 330 天</div>
+          <div class="price" id="cert-iphone-price">NT$199</div>
+          <div class="sale-countdown" id="cert-iphone-sale-countdown" style="display:none"></div>
+          <div class="per" id="cert-iphone-per">保固 35 天方案</div>
+          <div class="plans" id="cert-iphone-plans" role="group" aria-label="iPhone 證書保固方案選擇"></div>
+          <div class="warnbox"><b>天數是保固，不是效期。</b>證書效期約 330 天；保固期內掉簽免費補發，保固期外掉簽需重新購買。綁一台 iPhone 的 UDID，換手機不能用，UDID 填錯生成後不退。</div>
+          <ul>
+            <li>交付 p12 證書＋描述檔＋密碼，可自行簽名安裝 IPA</li>
+            <li>結帳可按「自動取得 UDID」，安裝描述檔後自動填入，不用手打</li>
+            <li>保固期內掉簽免費補發（見保固規則）</li>
+            <li>付款確認後由客服處理交付，請稍候客服通知</li>
+          </ul>
+          <p class="product-desc" id="cert-iphone-desc" data-desc-for="cert-iphone-35" style="display:none"></p>
+          <div class="stock" data-stock-for="cert-iphone-35">客服處理交付（非即時交付，付款確認後請稍候客服通知）</div>
+          <div class="card-actions">
+            <button class="btn" id="cert-iphone-buy" data-buy="cert-iphone-35">立即購買</button>
+            <button class="btn ghost" id="cert-iphone-add-cart" data-add-cart="cert-iphone-35">加入購物車</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-media">iOS 證書</div>
+          <h3>iOS 個人證書（iPad）</h3>
+          <div class="variant">綁一台 iPad・效期約 330 天</div>
+          <div class="price" id="cert-ipad-price">NT$149</div>
+          <div class="sale-countdown" id="cert-ipad-sale-countdown" style="display:none"></div>
+          <div class="per" id="cert-ipad-per">保固 20 天方案</div>
+          <div class="plans" id="cert-ipad-plans" role="group" aria-label="iPad 證書保固方案選擇"></div>
+          <div class="warnbox"><b>天數是保固，不是效期。</b>證書效期約 330 天；保固期內掉簽免費補發，保固期外掉簽需重新購買。綁一台 iPad 的 UDID，換平板不能用，UDID 填錯生成後不退。iPhone 請買手機版，不要買平板版。</div>
+          <ul>
+            <li>交付 p12 證書＋描述檔＋密碼，可自行簽名安裝 IPA</li>
+            <li>結帳可按「自動取得 UDID」，安裝描述檔後自動填入，不用手打</li>
+            <li>保固期內掉簽免費補發（見保固規則）</li>
+            <li>付款確認後由客服處理交付，請稍候客服通知</li>
+          </ul>
+          <p class="product-desc" id="cert-ipad-desc" data-desc-for="cert-ipad-20" style="display:none"></p>
+          <div class="stock" data-stock-for="cert-ipad-20">客服處理交付（非即時交付，付款確認後請稍候客服通知）</div>
+          <div class="card-actions">
+            <button class="btn" id="cert-ipad-buy" data-buy="cert-ipad-20">立即購買</button>
+            <button class="btn ghost" id="cert-ipad-add-cart" data-add-cart="cert-ipad-20">加入購物車</button>
           </div>
         </article>
 
@@ -557,6 +604,7 @@ footer a{color:var(--text)}
       <details><summary>Disney+ 是獨立帳號嗎？</summary><p>不是，是共享帳號中的一個獨立觀影位置，4K 高級會員，限一台裝置使用。首次登入後請勿登出或更換裝置，也請勿修改密碼或動到其他人的位置。</p></details>
       <details><summary>Disney+ 登入後可以換手機／電視看嗎？</summary><p>不行。登入驗證碼領取為一次性，換裝置後可能無法再次登入。請在首次登入前先決定好要使用的裝置。人為登出、換裝置造成的無法使用不在保固範圍內。</p></details>
       <details><summary>保固怎麼算？</summary><p>Disney+ 方案期限內，若因非人為因素（例如位置失效、無法觀看）導致無法使用，免費補一個新位置。人為登出、更換裝置、修改 PIN 或密碼、動到他人位置等情形不在保固範圍。詳見<a href="#/warranty">保固／補號規則</a>。</p></details>
+      <details><summary>iOS 證書的保固天數跟效期有什麼不同？</summary><p>證書效期約 330 天，方案天數（35／180／330 天等）是保固：保固期內掉簽免費補發，保固期外掉簽需重新購買。證書綁一台裝置的 UDID，換手機／平板不能用，UDID 填錯生成後不退。結帳時可按「自動取得 UDID」安裝描述檔自動填入，避免手打錯誤。</p></details>
       <details><summary>CPM2 帳號拿到後要注意什麼？</summary><p>交付後請盡快登入確認內容，並依遊戲內方式綁定／修改你自己的登入資訊。車輛可正常線上交易；隨機車輛為 14–20 台，實際車款以帳號內為準。</p></details>
       <details><summary>可以用 Apple 點數付款嗎？</summary><p>可以。超商機台選自訂金額 NT$50–6000（也有 NT$300 面額），金額與訂單一致最方便；也可以用多張小額點數，合計達訂單金額即可。結帳選 Apple 點數後，在訂單頁逐張手打序號與面額，並上傳每張清楚顯示序號的照片（避免打錯）。序號以加密方式保存，照片僅供核對。</p></details>
       <details><summary>付款後多久拿到帳號？</summary><p>銀行匯款與 Apple 點數都需人工確認：送出付款資訊後訂單為「待確認」。CPM2 現貨在客服確認收款後系統自動發號；Disney+ 付款確認後由客服處理交付，請稍候客服通知（非即時交付），狀態會顯示「客服處理中」。交付連結可在<a href="#/order-status">訂單查詢</a>頁領取。非客服時間下單需等下一個客服時段。</p></details>
@@ -595,6 +643,13 @@ footer a{color:var(--text)}
         <input type="email" id="co-email" autocomplete="email" placeholder="you@example.com" required>
         <label for="co-contact">聯絡方式（FB 名稱／LINE ID，售後聯繫用）</label>
         <input type="text" id="co-contact" autocomplete="off" placeholder="例：FB 王小明">
+        <div id="co-udid-wrap" style="display:none">
+          <label for="co-udid">裝置 UDID（證書綁這台裝置，必填）</label>
+          <input type="text" id="co-udid" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例：00008110-001A2B3C4D5E6F70">
+          <p class="sub" style="margin-top:8px">請用要裝證書的這台 iPhone／iPad 操作：按下方按鈕下載描述檔並到「設定」安裝，完成後會自動跳回本頁並填好 UDID。也可以手動貼上。UDID 填錯生成後不退，送出前請再確認。</p>
+          <p style="margin-top:10px"><button class="btn ghost" id="co-udid-auto" type="button">自動取得 UDID</button></p>
+          <div class="msg" id="co-udid-msg" role="alert"></div>
+        </div>
         <label>付款方式</label>
         <div class="payopts">
           <label class="payopt"><input type="radio" name="pay" value="bank" checked>
@@ -1095,7 +1150,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.13-7</div>
+    <div class="version">v2026.12.14-1</div>
   </div>
 </footer>
 
@@ -1136,12 +1191,36 @@ const PRODUCTS = {
 'disney-90': { name: 'Disney+ 共享獨立位置', variant: '90 天', price: 249, fulfillment: 'made_to_order'},
 'disney-180': { name: 'Disney+ 共享獨立位置', variant: '180 天', price: 399, fulfillment: 'made_to_order'},
 'disney-365': { name: 'Disney+ 共享獨立位置', variant: '365 天', price: 749, fulfillment: 'made_to_order'},
+'cert-iphone-35': { name: 'iOS 個人證書（iPhone）', variant: '保固 35 天', price: 199, fulfillment: 'made_to_order'},
+'cert-iphone-180': { name: 'iOS 個人證書（iPhone）', variant: '保固 180 天', price: 299, fulfillment: 'made_to_order'},
+'cert-iphone-330': { name: 'iOS 個人證書（iPhone）', variant: '保固 330 天', price: 499, fulfillment: 'made_to_order'},
+'cert-ipad-20': { name: 'iOS 個人證書（iPad）', variant: '保固 20 天', price: 149, fulfillment: 'made_to_order'},
+'cert-ipad-180': { name: 'iOS 個人證書（iPad）', variant: '保固 180 天', price: 249, fulfillment: 'made_to_order'},
+'cert-ipad-330': { name: 'iOS 個人證書（iPad）', variant: '保固 330 天', price: 399, fulfillment: 'made_to_order'},
 };
 Object.values(PRODUCTS).forEach((x) => { x.description = ''; x.stockAvailable = null; x.available = true;
 x.salePriceTwd = null; x.saleStartAt = null; x.saleEndAt = null; });
-const KNOWN_PRODUCT_IDS = ['cpm2-300', 'cpm2-500', 'disney-30', 'disney-90', 'disney-180', 'disney-365'];
+const KNOWN_PRODUCT_IDS = ['cpm2-300', 'cpm2-500', 'disney-30', 'disney-90', 'disney-180', 'disney-365',
+'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330', 'cert-ipad-20', 'cert-ipad-180', 'cert-ipad-330'];
 const isMadeToOrderId = (id) => Boolean(String(id || '').startsWith('disney-')
+|| String(id || '').startsWith('cert-')
 || (PRODUCTS[id] && PRODUCTS[id].fulfillment === 'made_to_order'));
+const isCertId = (id) => String(id || '').startsWith('cert-');
+const CERT_PLANS = {
+iphone: ['cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330'],
+ipad: ['cert-ipad-20', 'cert-ipad-180', 'cert-ipad-330'],
+};
+const CERT_WARN = 'iOS 個人證書綁一台裝置 UDID：證書效期約 330 天，方案天數是保固（保固期內掉簽免費補發，'
++ '保固期外掉簽需重新購買）。換手機／平板不能用，UDID 填錯生成後不退。'
++ '付款確認後由客服處理交付，請稍候客服通知（非即時交付）。';
+const UDID_SITE = 'https://rm-udid.rmcpmstore.workers.dev/';
+function normalizeUdid(value) {
+const v = String(value || '').trim().toUpperCase();
+if (/^[0-9A-F]{8}-[0-9A-F]{16}$/.test(v)) return v;
+if (/^[0-9A-F]{40}$/.test(v)) return v;
+return null;
+}
+let pendingUdid = ''; // 從 UDID 網站跳回時帶入，結帳頁自動填入
 const DISNEY_PLANS = ['disney-30', 'disney-90', 'disney-180', 'disney-365'];
 const DISNEY_WARN = 'Disney+ 共享獨立位置限一台裝置：首次登入後請勿登出、勿更換裝置，'
 + '只能使用指定位置，請勿修改密碼或動到其他人的位置。付款確認後由客服處理交付，'
@@ -1765,6 +1844,54 @@ $$('#disney-plans .plan').forEach((el) =>
 el.setAttribute('aria-pressed', el.dataset.planId === id? 'true': 'false'));
 }
 
+/* ---------------- iOS 證書保固方案選擇 ---------------- */
+function renderCertPlans(device) {
+const box = $('#cert-' + device + '-plans');
+if (!box) return;
+box.innerHTML = '';
+for (const id of CERT_PLANS[device]) {
+const p = PRODUCTS[id];
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'plan';
+btn.dataset.planId = id;
+const currentPlan = ($('#cert-' + device + '-buy') && $('#cert-' + device + '-buy').dataset.buy) || CERT_PLANS[device][0];
+btn.setAttribute('aria-pressed', id === currentPlan ? 'true' : 'false');
+btn.disabled = PRODUCTS[id].available === false;
+btn.innerHTML = '<div class="d">' + escHtml(p.variant) + '</div>'
++ '<div class="p">' + (saleActive(p)
+? '<span class="was">' + nt(p.price) + '</span>' + nt(p.salePriceTwd) : nt(p.price)) + '</div>'
++ '<div class="m">效期約 330 天</div>';
+btn.addEventListener('click', () => selectCertPlan(device, id));
+box.appendChild(btn);
+}
+}
+function selectCertPlan(device, id) {
+const p = PRODUCTS[id];
+if (!p) return;
+$('#cert-' + device + '-price').innerHTML = priceHtml(p);
+const cd = $('#cert-' + device + '-sale-countdown');
+if (cd) { const t = saleCountdownText(p); cd.textContent = t;
+cd.style.display = t ? '' : 'none'; }
+$('#cert-' + device + '-per').textContent = p.variant + '方案';
+$('#cert-' + device + '-buy').dataset.buy = id;
+const addBtn = $('#cert-' + device + '-add-cart');
+if (addBtn) addBtn.dataset.addCart = id;
+const descEl = $('#cert-' + device + '-desc');
+if (descEl) {
+descEl.dataset.descFor = id;
+descEl.textContent = p.description || '';
+descEl.style.display = p.description ? '' : 'none';
+}
+const unavailable = p.available === false;
+$('#cert-' + device + '-buy').disabled = unavailable;
+if (addBtn) addBtn.disabled = unavailable;
+const stockEl = document.querySelector('[data-stock-for^="cert-' + device + '-"]');
+if (stockEl) stockEl.dataset.stockFor = id;
+$$('#cert-' + device + '-plans .plan').forEach((el) =>
+el.setAttribute('aria-pressed', el.dataset.planId === id ? 'true' : 'false'));
+}
+
 /* ---------------- 即時庫存／商品目錄（正式模式） ---------------- */
 function renderMoreProducts(apiProducts) {
 const wrap = $('#more-products-wrap');
@@ -1863,6 +1990,7 @@ const off = prod && (prod.available === false
 && !(prod.stockAvailable > 0)));
 $$('[data-buy="' + id + '"], [data-add-cart="' + id + '"]').forEach((b) => {
 if (b.id === 'disney-buy' || b.id === 'disney-add-cart') return;
+if (b.id.startsWith('cert-')) return;
 b.disabled = Boolean(off);
 });
 });
@@ -1874,6 +2002,16 @@ if (firstAvailable) selectDisneyPlan(firstAvailable);
 else selectDisneyPlan(currentPlan);
 } else {
 selectDisneyPlan(currentPlan);
+}
+for (const device of ['iphone', 'ipad']) {
+renderCertPlans(device);
+const cur = $('#cert-' + device + '-buy').dataset.buy;
+if (PRODUCTS[cur] && PRODUCTS[cur].available === false) {
+const firstAvailable = CERT_PLANS[device].find((id) => PRODUCTS[id].available !== false);
+selectCertPlan(device, firstAvailable || cur);
+} else {
+selectCertPlan(device, cur);
+}
 }
 renderMoreProducts(apiProducts);
 updateCartBadge();
@@ -1958,7 +2096,18 @@ $('#checkout-product').textContent = lines.length > 1
 ? '購物車結帳・共 ' + lines.length + ' 項商品'
 : (first ? first.name + '・' + first.variant : '商品');
 const warn = $('#checkout-warn');
-if (lines.some((x) => x.productId.startsWith('disney-'))) {
+const hasCert = lines.some((x) => isCertId(x.productId));
+const udidWrap = $('#co-udid-wrap');
+if (udidWrap) udidWrap.style.display = hasCert ? '' : 'none';
+if (hasCert && pendingUdid) {
+const udidInput = $('#co-udid');
+if (udidInput && !udidInput.value) udidInput.value = pendingUdid;
+showMsg('#co-udid-msg', '已自動填入 UDID，請確認是這台裝置後再送出訂單。', 'ok');
+}
+if (hasCert) {
+warn.textContent = CERT_WARN;
+warn.style.display = 'block';
+} else if (lines.some((x) => x.productId.startsWith('disney-'))) {
 warn.textContent = DISNEY_WARN;
 warn.style.display = 'block';
 } else if (lines.some((x) => isMadeToOrderId(x.productId))) {
@@ -2097,6 +2246,15 @@ showMsg('#checkout-msg', '請先勾選同意服務條款、退換貨政策與保
 return;
 }
 const lines = checkoutLineItems();
+let orderUdid = '';
+if (lines.some((x) => isCertId(x.productId))) {
+orderUdid = normalizeUdid($('#co-udid') ? $('#co-udid').value : '') || '';
+if (!orderUdid) {
+showMsg('#checkout-msg', '證書訂單需要正確的 UDID：請按「自動取得 UDID」安裝描述檔自動填入，或手動貼上（格式如 00008110-001A2B3C4D5E6F70）。', 'err');
+return;
+}
+$('#co-udid').value = orderUdid;
+}
 if (lines.some((x) => !x.product)) {
 showMsg('#checkout-msg', '商品資料載入中，請稍後再試。', 'err');
 return;
@@ -2134,7 +2292,7 @@ productName: x.product.name, variantLabel: x.product.variant,
 qty: x.qty, unitPriceTwd: effectivePrice(x.product),
 fulfillment: x.product.fulfillment, status: 'pending',
 })),
-email, paymentMethod, totalTwd: total, subtotalTwd: subtotal,
+email, paymentMethod, udid: orderUdid || '', totalTwd: total, subtotalTwd: subtotal,
 memberDiscountTwd: 0, couponDiscountTwd: 0, couponCode: appliedCoupon || '',
 status: 'pending',
 };
@@ -2158,6 +2316,7 @@ headers: { 'content-type': 'application/json', authorization: 'Bearer ' + idToke
 body: JSON.stringify({
 items: lines.map((x) => ({ productId: x.productId, qty: x.qty })),
 email, contact, paymentMethod,
+udid: orderUdid || undefined,
 couponCode: appliedCoupon || undefined,
 }),
 });
@@ -3019,6 +3178,8 @@ return '<div class="admin-order">'
 + '<div class="meta"><b>' + escHtml(itemsTitle) + '</b>'
 + '｜' + nt(o.total_twd ?? o.totalTwd) + '｜' + (o.payment_method === 'bank' ? '銀行匯款' : 'Apple 點數')
 + '<br>Email：' + escHtml(o.email)
++ (o.udid ? '<br>UDID：<b>' + escHtml(o.udid) + '</b> <button class="btn small ghost" data-copy-udid="'
++ escHtml(o.udid) + '" type="button">複製 UDID</button>' : '')
 + '<br>' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>'
 + orderDiscountsHtml(o) + orderItemsHtml(o, false)
 + '<div class="proof">' + proofHtml + '</div>'
@@ -3055,6 +3216,13 @@ adminFulfill(btn.dataset.adminFulfill, btn.dataset.orderItemId || '')));
 $$('[data-admin-block]').forEach((btn) =>
 btn.addEventListener('click', () =>
 blockCustomer(btn.dataset.adminBlock, btn.dataset.adminBlockUid || '')));
+$$('[data-copy-udid]').forEach((btn) =>
+btn.addEventListener('click', async () => {
+try { await navigator.clipboard.writeText(btn.dataset.copyUdid); } catch { /* ignore */ }
+const old = btn.textContent;
+btn.textContent = '已複製 ✓';
+setTimeout(() => { btn.textContent = old; }, 1200);
+}));
 }
 async function deleteProofImage(uploadId) {
 if (demoMode) return;
@@ -3735,11 +3903,70 @@ showMsg('#admin-msg', '匯出失敗，請稍後再試。', 'err');
 }
 }
 
+/* ---------------- UDID 自動取得（跳 UDID 網站再跳回結帳） ---------------- */
+const UDID_RETURN_KEY = 'rm-checkout-udid-return';
+function saveCheckoutForUdid() {
+try {
+localStorage.setItem(UDID_RETURN_KEY, JSON.stringify({
+selectedProductId,
+checkoutItems,
+checkoutFromCart,
+email: $('#co-email') ? $('#co-email').value : '',
+contact: $('#co-contact') ? $('#co-contact').value : '',
+paymentMethod: currentPaymentMethod(),
+couponCode: $('#coupon-code') ? $('#coupon-code').value : '',
+agree: $('#co-agree') ? $('#co-agree').checked : false,
+savedAt: Date.now(),
+}));
+} catch { /* ignore */ }
+}
+function goGetUdid() {
+saveCheckoutForUdid();
+const back = location.origin + location.pathname + '#/checkout';
+location.href = UDID_SITE + '?return=' + encodeURIComponent(back);
+}
+// 跳回格式：#/checkout?udid=XXXX。還原跳轉前保存的結帳狀態並自動填入，
+// 再把 UDID 從網址列移除，避免留在瀏覽紀錄。
+function restoreCheckoutFromUdid() {
+const hash = location.hash || '';
+const q = hash.split('?')[1] || '';
+const udid = normalizeUdid(new URLSearchParams(q).get('udid') || '');
+if (!udid) return false;
+pendingUdid = udid;
+try {
+const saved = JSON.parse(localStorage.getItem(UDID_RETURN_KEY) || 'null');
+localStorage.removeItem(UDID_RETURN_KEY);
+if (saved && Date.now() - Number(saved.savedAt || 0) < 2 * 60 * 60 * 1000) {
+if (saved.selectedProductId) selectedProductId = saved.selectedProductId;
+checkoutItems = Array.isArray(saved.checkoutItems) && saved.checkoutItems.length
+? saved.checkoutItems : null;
+checkoutFromCart = Boolean(saved.checkoutFromCart);
+if ($('#co-email') && saved.email) $('#co-email').value = saved.email;
+if ($('#co-contact') && saved.contact) $('#co-contact').value = saved.contact;
+if (saved.paymentMethod) {
+const radio = document.querySelector('input[name="pay"][value="' + saved.paymentMethod + '"]');
+if (radio) radio.checked = true;
+}
+if ($('#coupon-code') && saved.couponCode) {
+$('#coupon-code').value = saved.couponCode;
+appliedCoupon = String(saved.couponCode).trim().toUpperCase();
+}
+if ($('#co-agree')) $('#co-agree').checked = Boolean(saved.agree);
+}
+} catch { /* ignore */ }
+if ($('#co-udid')) $('#co-udid').value = udid;
+try { history.replaceState(null, '', location.pathname + location.search + '#/checkout'); } catch { /* ignore */ }
+return true;
+}
+
 /* ---------------- 初始化 ---------------- */
 document.addEventListener('DOMContentLoaded', () => {
 applyConfigText();
 initAuth();
 renderDisneyPlans();
+renderCertPlans('iphone');
+renderCertPlans('ipad');
+restoreCheckoutFromUdid();
 setDemoMode(demoMode,!CONFIG.API_BASE? '尚未串接商店後端。': '');
 refreshStock();
 document.addEventListener('click', (ev) => {
@@ -3788,6 +4015,8 @@ alert((err && err.message) || '登記失敗，請稍後再試。');
 setInterval(() => {
 updateSaleDisplays();
 renderDisneyPlans();
+renderCertPlans('iphone');
+renderCertPlans('ipad');
 if ($('#view-cart') && $('#view-cart').classList.contains('active')) renderCart();
 }, 60000);
 updateCartBadge();
@@ -3828,6 +4057,8 @@ finally { telegramWebhookBtn.disabled = false; }
 });
 $$('input[name="pay"]').forEach((el) => el.addEventListener('change', updateSummary));
 $('#checkout-form').addEventListener('submit', submitCheckout);
+const udidAutoBtn = $('#co-udid-auto');
+if (udidAutoBtn) udidAutoBtn.addEventListener('click', goGetUdid);
 $('#status-form').addEventListener('submit', submitStatus);
 $('#proof-form').addEventListener('submit', submitProof);
 bindProofPreview('#proof-bank-image', '#proof-bank-preview');
