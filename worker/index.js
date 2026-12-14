@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-9)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.15-1)
 //
 // Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -100,7 +100,8 @@ export function paymentMethodLabel(method) {
 }
 
 // USDT 自動查鏈（TronGrid 公開 API，無 key）：驗證交易成功、USDT 合約
-// Transfer、收款地址=訂單鎖定地址、鏈上金額>=應付。API 逾時/失敗不擋
+// Transfer、收款地址=訂單鎖定地址、轉出地址=客人填寫、交易時間在下單後
+// （容許 5 分鐘誤差）、鏈上金額>=應付。API 逾時/失敗不擋
 // 證明送出，標記 unverified 由 Chang 人工查鏈；不符標 mismatch 醒目警告，
 // 仍可人工確認（不硬擋，避免 API 誤判卡單）。
 export const USDT_TRC20_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
@@ -134,7 +135,7 @@ export function usdtVerifyLabel(status) {
     : status === 'mismatch' ? '❌ 鏈上不符'
     : status === 'unverified' ? '⚠️ 未驗證（查鏈失敗，請人工核對）' : '';
 }
-export async function verifyUsdtOnChain(env, order, txId) {
+export async function verifyUsdtOnChain(env, order, txId, fromAddress = '') {
   const expectedAddress = order.usdt_address || DEFAULT_USDT_ADDRESS;
   const due = order.usdt_amount != null ? Number(order.usdt_amount) : null;
   const base = String(env.TRONGRID_BASE || 'https://api.trongrid.io').replace(/\/$/, '');
@@ -169,14 +170,38 @@ export async function verifyUsdtOnChain(env, order, txId) {
       }
       return { status: 'mismatch', chainAmount: null, note: '此交易無 USDT (TRC20) 轉帳' };
     }
-    let best = null;
-    for (const e of transfers) {
+    const toTransfers = transfers.filter((e) =>
+      eventAddressMatches(e.result?.to, expectedAddress));
+    if (!toTransfers.length) {
+      return { status: 'mismatch', chainAmount: null, note: '收款地址不符（非本店地址）' };
+    }
+    // 轉出地址比對（客人填的 from 須與鏈上 from 一致，base58/hex 皆可）
+    const claimedFrom = normalizeTronAddress(fromAddress);
+    const fromTransfers = claimedFrom
+      ? toTransfers.filter((e) => eventAddressMatches(e.result?.from, claimedFrom))
+      : toTransfers;
+    if (claimedFrom && !fromTransfers.length) {
+      return { status: 'mismatch', chainAmount: null,
+        note: '轉出地址不符（與鏈上轉出地址不同）' };
+    }
+    let best = null; let bestTs = null;
+    for (const e of fromTransfers) {
       const amount = eventValueUsdt(e.result?.value);
-      const toOk = eventAddressMatches(e.result?.to, expectedAddress);
-      if (toOk && amount != null && (!best || amount > best)) best = amount;
+      if (amount != null && (best == null || amount > best)) {
+        best = amount;
+        const ts = Number(e.block_timestamp ?? info?.blockTimeStamp);
+        bestTs = Number.isFinite(ts) && ts > 0 ? ts : null;
+      }
     }
     if (best == null) {
       return { status: 'mismatch', chainAmount: null, note: '收款地址不符（非本店地址）' };
+    }
+    // 交易時間須在下單之後（容許 5 分鐘誤差），防拿舊入帳 TxID 報單
+    const createdAt = Number(order.created_at);
+    if (bestTs != null && Number.isFinite(createdAt) && createdAt > 0
+        && bestTs < createdAt - 5 * 60 * 1000) {
+      return { status: 'mismatch', chainAmount: best,
+        note: '交易時間早於下單時間（疑似舊交易），請勿直接確認' };
     }
     if (due != null && best < due - 1e-9) {
       return { status: 'mismatch', chainAmount: best,
@@ -2184,8 +2209,14 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
     const paidAtText = String(proof.paidAtText || '').trim().slice(0, 60);
     if (!txId) return json({ error: 'invalid_tx_id',
       message: '請填寫正確的交易哈希 TxID（64 位英數字，可在錢包／交易所轉帳紀錄複製）。' }, 400);
-    if (fromAddressRaw && !fromAddress) return json({ error: 'invalid_from_address',
-      message: '轉出地址格式不正確（TRC20 地址為 T 開頭 34 字元），或留空。' }, 400);
+    if (!fromAddressRaw) {
+      // 相容：已送過證明且重送同一 TxID 的舊訂單不因缺轉出地址報錯
+      const legacyResubmit = Boolean(order.proof_submitted_at)
+        && order.tx_id && String(order.tx_id).toLowerCase() === txId;
+      if (!legacyResubmit) return json({ error: 'missing_from_address',
+        message: '請填寫轉出地址（你轉出 USDT 的 TRC20 地址，T 開頭 34 字元）。' }, 400);
+    } else if (!fromAddress) return json({ error: 'invalid_from_address',
+      message: '轉出地址格式不正確（TRC20 地址為 T 開頭 34 字元）。' }, 400);
     if (!Number.isFinite(amount) || amount <= 0) return json({ error: 'invalid_amount',
       message: '請填寫轉出 USDT 金額。' }, 400);
     if (!paidAtText) return json({ error: 'missing_paid_at', message: '請填寫轉帳時間。' }, 400);
@@ -2253,7 +2284,7 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
          AND id != ? LIMIT 1 /*tx-id-dup*/`).bind(normalized.txId, order.id).first();
     if (dup) return json({ error: 'tx_id_reused',
       message: '此交易哈希 TxID 已被其他訂單使用，無法重複回報。如填錯請更正，確實已付款請聯絡客服。' }, 409);
-    usdtVerify = await verifyUsdtOnChain(env, order, normalized.txId);
+    usdtVerify = await verifyUsdtOnChain(env, order, normalized.txId, normalized.fromAddress);
     normalized.usdtVerified = usdtVerify.status;
     normalized.usdtChainAmount = usdtVerify.chainAmount;
     normalized.usdtVerifyNote = usdtVerify.note;
