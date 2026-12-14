@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-8',
+  'v2026.12.14-9',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -145,6 +145,7 @@ const required = [
   'qrMatrix', 'drawUsdtQr', 'proof-usdt', 'proof-txid', 'proof-usdt-image',
   'set-usdt-rate', 'set-usdt-address', 'usdtPayment', 'data-copy-tx',
   'https://tronscan.org/#/transaction/', '退款以 USDT 退回原轉出地址',
+  'usdtVerifyHtml', '鏈上已驗證', '鏈上不符', '未驗證（查鏈失敗',
   'paymentMethodLabel',
   // v2026.12.14-7: 交付檔案看不到修復（選檔直接送出自動上傳、交付頁不快取）
   'uploadDeliveryFiles', 'pendingFiles', 'adminMsgScroll',
