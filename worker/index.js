@@ -1,6 +1,6 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-1)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-7)
 //
-// Semi-automatic digital-goods flow (launch payment methods: 銀行匯款 / Apple 點數):
+// Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
 //   GET  /api/my/orders                  (Firebase ID token) signed-in user's orders
 //   POST /api/orders/:id/proof-image     buyer uploads 匯款明細截圖 / Apple 序號照片 (private R2, order token)
@@ -47,7 +47,7 @@
 // Secrets come ONLY from env (wrangler secret / .dev.vars). Nothing real is
 // hard-coded here. See ../.dev.vars.example and ../../README.md.
 
-const PAYMENT_METHODS = new Set(['bank', 'apple']); // 銀行匯款 / Apple 點數 (launch methods)
+const PAYMENT_METHODS = new Set(['bank', 'apple', 'usdt']); // 銀行匯款 / Apple 點數 / USDT (TRC20)
 const DEFAULT_RESERVE_MINUTES = 30;
 const PROOF_HOLD_HOURS = 24; // reservation extension once payment proof is submitted
 const PROOF_IMAGE_MAX_BYTES = 3 * 1024 * 1024; // 3MB
@@ -67,11 +67,37 @@ const PROOF_IMAGE_TYPES = {
   'image/heic': 'heic',
   'image/heif': 'heif',
 };
-const PROOF_KIND_BY_METHOD = { bank: 'bank_receipt', apple: 'apple_serial' };
+const PROOF_KIND_BY_METHOD = { bank: 'bank_receipt', apple: 'apple_serial', usdt: 'usdt_receipt' };
 const APPLE_POINTS_DEFAULT_INFO =
   'Apple 點數可於超商機台購買，選「自訂金額」可買 NT$50–6000（也有 NT$300 面額）。'
   + '建議自訂金額與訂單金額一致最方便；若用多張小額點數（例如多張 NT$50），'
   + '請在訂單頁逐張填寫序號、面額並上傳每張序號照片，面額合計須達訂單金額。';
+
+// USDT (TRC20) 收款：地址/匯率存 settings（後台可改），下單時把匯率、
+// 應付 USDT 與收款地址鎖定進訂單，之後改設定不影響已建立訂單。
+// 地址只在訂單建立後的付款頁顯示（比照銀行帳號），公開頁面不顯示。
+export const DEFAULT_USDT_ADDRESS = 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz';
+export const DEFAULT_USDT_RATE = 32; // 1 USDT = NT$32
+export function normalizeTronAddress(value) {
+  const v = String(value || '').trim();
+  // TRON base58check 地址：T 開頭、共 34 字元、base58 字元集（無 0 O I l）。
+  return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(v) ? v : null;
+}
+export function normalizeTxId(value) {
+  const v = String(value || '').trim().toLowerCase().replace(/^0x/, '');
+  return /^[0-9a-f]{64}$/.test(v) ? v : null;
+}
+// 應付 USDT = 台幣 / 匯率，無條件進位到小數 2 位（少付不交付，多付不找零）。
+export function usdtAmountFor(totalTwd, rate) {
+  const r = Number(rate);
+  if (!Number.isFinite(r) || r <= 0) return null;
+  return Math.ceil((Number(totalTwd) * 100) / r - 1e-9) / 100;
+}
+export function paymentMethodLabel(method) {
+  return method === 'bank' ? '銀行匯款'
+    : method === 'apple' ? 'Apple 點數'
+    : method === 'usdt' ? 'USDT (TRC20)' : String(method || '');
+}
 
 // Disney+ is fulfilled per-order by customer service after payment is
 // confirmed (no pre-stocked inventory); CPM2 is stocked and auto-delivered.
@@ -648,6 +674,7 @@ async function handleMyOrders(env, request, now) {
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
             o.amount_twd, o.status, o.created_at, o.expires_at,
             o.merchant_order_no, o.udid, o.sign_tool,
+            o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id,
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -671,6 +698,8 @@ async function handleMyOrders(env, request, now) {
       couponCode: o.coupon_code ?? null,
       merchantOrderNo: o.merchant_order_no || null,
       udid: o.udid || null,
+      usdtRate: o.usdt_rate ?? null,
+      usdtAmount: o.usdt_amount ?? null,
       signTool: o.sign_tool || null,
       signToolLabel: signToolLabel(o.sign_tool),
       status: o.status,
@@ -682,6 +711,7 @@ async function handleMyOrders(env, request, now) {
       const pi = paymentInstructionsFor(env, o);
       out.paymentInstructions = pi.instructions;
       out.paymentRules = pi.rules;
+      if (pi.usdt) out.usdtPayment = pi.usdt;
     }
     out.items = await orderItemsView(env, o, now);
     const firstToken = out.items.find((i) => i.deliveryToken);
@@ -784,6 +814,8 @@ const DEFAULT_SETTINGS = {
   memberEnabled: true,
   memberTiers: DEFAULT_MEMBER_TIERS,
   lowStockThreshold: 5,
+  usdtRate: DEFAULT_USDT_RATE,
+  usdtAddress: DEFAULT_USDT_ADDRESS,
 };
 
 async function getSettings(env, now = Date.now()) {
@@ -801,6 +833,10 @@ async function getSettings(env, now = Date.now()) {
     out.memberTiers = JSON.parse(JSON.stringify(DEFAULT_MEMBER_TIERS));
   }
   out.memberTiers.sort((a, b) => a.thresholdTwd - b.thresholdTwd);
+  const rate = Number(out.usdtRate);
+  out.usdtRate = Number.isFinite(rate) && rate > 0 && rate <= 1000
+    ? rate : DEFAULT_USDT_RATE;
+  out.usdtAddress = normalizeTronAddress(out.usdtAddress) || DEFAULT_USDT_ADDRESS;
   return out;
 }
 
@@ -880,6 +916,11 @@ function orderNotifyLines(env, order, itemsText) {
     `訂單：${order.merchant_order_no}`,
     itemsText ? `商品：${itemsText}` : '',
     `金額：NT$${order.total_twd}`,
+    order.payment_method ? `付款方式：${paymentMethodLabel(order.payment_method)}` : '',
+    order.payment_method === 'usdt' && order.usdt_amount != null
+      ? `應付：${Number(order.usdt_amount).toFixed(2)} USDT（匯率 1 USDT = NT$${order.usdt_rate}，TRC20）` : '',
+    order.tx_id ? `TxID：${order.tx_id}` : '',
+    order.tx_id ? `查鏈：https://tronscan.org/#/transaction/${order.tx_id}` : '',
     `購買者：${order.email}`,
     order.udid ? `UDID：${order.udid}` : '',
     order.sign_tool ? `簽名工具：${signToolLabel(order.sign_tool)}` : '',
@@ -1257,16 +1298,22 @@ async function createOrder(env, body, now, user) {
     return json({ error: 'invalid_udid',
       message: '證書訂單需要填寫正確的 UDID：請按「自動取得 UDID」安裝描述檔自動填入，或手動貼上（格式如 00008110-001A2B3C4D5E6F70）。UDID 填錯生成後不退，請確認是這台裝置的 UDID。' }, 400);
   }
-  // 證書訂單必選簽名工具；非證書訂單不存。證書（含混買）僅接受銀行匯款。
+  // 證書訂單必選簽名工具；非證書訂單不存。證書（含混買）僅接受銀行匯款
+  // 或 USDT (TRC20)，不接受 Apple 點數。
   const signTool = hasCert ? normalizeSignTool(body.signTool) : null;
   if (hasCert && !signTool) {
     return json({ error: 'invalid_sign_tool',
       message: '證書訂單請選擇簽名工具：全能簽／萬能簽／GBox／RM 簽／只要證書檔案。' }, 400);
   }
-  if (hasCert && paymentMethod !== 'bank') {
+  if (hasCert && paymentMethod === 'apple') {
     return json({ error: 'cert_bank_only',
-      message: '證書商品僅接受銀行匯款，不接受 Apple 點數付款，請改選銀行匯款。' }, 400);
+      message: '證書商品僅接受銀行匯款或 USDT (TRC20)，不接受 Apple 點數付款，請改選銀行匯款或 USDT。' }, 400);
   }
+  // USDT：匯率/地址取 settings，下單當下鎖定進訂單。
+  const usdtRate = paymentMethod === 'usdt' ? priced.settings.usdtRate : null;
+  const usdtAmount = paymentMethod === 'usdt'
+    ? usdtAmountFor(priced.total, usdtRate) : null;
+  const usdtAddress = paymentMethod === 'usdt' ? priced.settings.usdtAddress : null;
 
   const reserveMinutes = Number(env.RESERVE_MINUTES || DEFAULT_RESERVE_MINUTES);
   const expiresAt = now + reserveMinutes * 60 * 1000;
@@ -1317,6 +1364,10 @@ async function createOrder(env, body, now, user) {
     merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
     udid,
     sign_tool: signTool,
+    usdt_rate: usdtRate,
+    usdt_amount: usdtAmount,
+    usdt_address: usdtAddress,
+    tx_id: null,
     created_at: now,
     expires_at: expiresAt,
   };
@@ -1328,26 +1379,29 @@ async function createOrder(env, body, now, user) {
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid, sign_tool)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid, sign_tool,
+            usdt_rate, usdt_amount, usdt_address)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          /*order-insert-v11*/`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
         order.order_token_hash, order.user_uid, priced.subtotal,
         priced.memberDiscount, priced.couponDiscount,
-        priced.coupon ? priced.coupon.code : null, order.udid, order.sign_tool).run();
+        priced.coupon ? priced.coupon.code : null, order.udid, order.sign_tool,
+        order.usdt_rate, order.usdt_amount, order.usdt_address).run();
     } else {
       await env.DB.prepare(
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
             total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
-            user_uid, udid, sign_tool)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            user_uid, udid, sign_tool, usdt_rate, usdt_amount, usdt_address)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
         order.amount_twd, order.fee_twd, order.total_twd, order.status,
         order.merchant_order_no, order.created_at, order.expires_at,
-        order.order_token_hash, order.user_uid, order.udid, order.sign_tool).run();
+        order.order_token_hash, order.user_uid, order.udid, order.sign_tool,
+        order.usdt_rate, order.usdt_amount, order.usdt_address).run();
     }
   } catch (err) {
     await releaseAll();
@@ -1412,14 +1466,16 @@ async function createOrder(env, body, now, user) {
   const anyMadeToOrder = priced.lines.some((l) => isMadeToOrder(l.product));
   const itemsText = priced.lines
     .map((l) => `${l.product.name}・${l.product.variant_label} ×${l.qty}`).join('、');
+  const pi = paymentInstructionsFor(env, order);
   const payment = {
     mode: 'manual',
     method: paymentMethod,
-    instructions: paymentMethod === 'bank'
-      ? (env.BANK_TRANSFER_INFO || '待填：銀行匯款帳號資訊（請聯絡客服確認）')
-      : (env.APPLE_POINTS_INFO || APPLE_POINTS_DEFAULT_INFO),
+    instructions: pi.instructions,
+    ...(pi.usdt ? { usdt: pi.usdt } : {}),
     nextStep: (paymentMethod === 'bank'
       ? '匯款金額須與訂單金額完全一致，備註請填訂單編號；匯款後回訂單頁填寫匯款人姓名、末五碼、金額與時間，並上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。本店不接受代收代付／第三方匯款，金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。'
+      : paymentMethod === 'usdt'
+      ? '請用 TRC20 鏈轉帳應付 USDT 金額到收款地址（只收 TRC20，轉錯鏈無法找回），轉帳後回訂單頁填寫交易哈希（TxID）、金額與時間，並上傳轉帳成功截圖。客服查鏈確認到帳後交付。'
       : '請回訂單頁逐張手打 Apple 點數序號與面額，並上傳每張清楚顯示序號的照片（避免打錯），面額合計須達訂單金額。')
       + (anyMadeToOrder
         ? '付款確認後由客服處理交付，請稍候客服通知（非即時交付），可至訂單查詢頁查看狀態。'
@@ -1448,6 +1504,8 @@ async function createOrder(env, body, now, user) {
       status: order.status,
       merchantOrderNo: order.merchant_order_no,
       udid: order.udid,
+      usdtRate: order.usdt_rate,
+      usdtAmount: order.usdt_amount,
       signTool: order.sign_tool,
       signToolLabel: signToolLabel(order.sign_tool),
       fulfillment: anyMadeToOrder && priced.lines.length === 1 ? 'made_to_order' : 'stock',
@@ -1854,7 +1912,29 @@ function canReportProof(order, now) {
   return (order.status === 'pending' || order.status === 'awaiting_confirmation')
     && !(order.status === 'pending' && order.expires_at < now);
 }
+function usdtPaymentView(order) {
+  if (order.payment_method !== 'usdt') return null;
+  return {
+    network: 'TRC20',
+    address: order.usdt_address || DEFAULT_USDT_ADDRESS,
+    amount: order.usdt_amount != null ? Number(order.usdt_amount)
+      : usdtAmountFor(order.total_twd, order.usdt_rate || DEFAULT_USDT_RATE),
+    rate: order.usdt_rate != null ? Number(order.usdt_rate) : DEFAULT_USDT_RATE,
+  };
+}
 function paymentInstructionsFor(env, order) {
+  if (order.payment_method === 'usdt') {
+    const u = usdtPaymentView(order);
+    return {
+      instructions: `USDT (TRC20) 收款地址：${u.address}\n`
+        + `應付金額：${u.amount.toFixed(2)} USDT（訂單 NT$${order.total_twd}，匯率 1 USDT = NT$${u.rate}，下單時已鎖定）\n`
+        + '⚠️ 只收 TRC20 鏈：請確認轉帳網路選 TRC20（TRON），轉錯鏈（如 ERC20／BEP20）無法找回，本店不負責。',
+      rules: '請轉帳應付 USDT 金額（可多付、不可少付）到收款地址，只收 TRC20 鏈，轉錯鏈無法找回。'
+        + '轉帳後請填寫交易哈希（TxID）、轉出金額與時間，並上傳轉帳成功截圖；客服查鏈確認到帳後交付。'
+        + '退款以 USDT 退回原轉出地址。',
+      usdt: u,
+    };
+  }
   return {
     instructions: order.payment_method === 'bank'
       ? (env.BANK_TRANSFER_INFO || '待填：銀行匯款帳號資訊（請聯絡客服確認）')
@@ -1987,6 +2067,8 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
       error: 'proof_image_required',
       message: order.payment_method === 'bank'
         ? '請先上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。'
+        : order.payment_method === 'usdt'
+        ? '請先上傳 USDT 轉帳成功截圖（須清楚顯示金額與收款地址）。'
         : '請先上傳清楚顯示 Apple 點數序號的照片（每張序號一張照片）。',
     }, 400);
   }
@@ -2004,6 +2086,22 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
     if (!payerName) return json({ error: 'missing_payer_name', message: '請填寫匯款人姓名。' }, 400);
     proofImageIds = [proofImages[0].id];
     normalized = { method: 'bank', lastFive, amount, paidAtText, payerName, proofUploadId: proofImages[0].id };
+  } else if (order.payment_method === 'usdt') {
+    const txId = normalizeTxId(proof.txId);
+    const fromAddressRaw = String(proof.fromAddress || '').trim();
+    const fromAddress = fromAddressRaw ? normalizeTronAddress(fromAddressRaw) : '';
+    const amount = Number(proof.amount);
+    const paidAtText = String(proof.paidAtText || '').trim().slice(0, 60);
+    if (!txId) return json({ error: 'invalid_tx_id',
+      message: '請填寫正確的交易哈希 TxID（64 位英數字，可在錢包／交易所轉帳紀錄複製）。' }, 400);
+    if (fromAddressRaw && !fromAddress) return json({ error: 'invalid_from_address',
+      message: '轉出地址格式不正確（TRC20 地址為 T 開頭 34 字元），或留空。' }, 400);
+    if (!Number.isFinite(amount) || amount <= 0) return json({ error: 'invalid_amount',
+      message: '請填寫轉出 USDT 金額。' }, 400);
+    if (!paidAtText) return json({ error: 'missing_paid_at', message: '請填寫轉帳時間。' }, 400);
+    proofImageIds = [proofImages[0].id];
+    normalized = { method: 'usdt', txId, fromAddress, amount, paidAtText,
+      proofUploadId: proofImages[0].id };
   } else {
     // Multiple cards supported (e.g. many NT$50): entries[] each with a
     // typed serial, its amount, and its own photo. Legacy single-serial
@@ -2079,9 +2177,10 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
   await env.DB.prepare(
     `UPDATE orders
         SET status = 'awaiting_confirmation', payment_proof_enc = ?,
-            payment_proof_iv = ?, proof_submitted_at = ?, expires_at = ?
+            payment_proof_iv = ?, proof_submitted_at = ?, expires_at = ?, tx_id = ?
       WHERE id = ?`
-  ).bind(cipher.enc, cipher.iv, now, holdUntil, order.id).run();
+  ).bind(cipher.enc, cipher.iv, now, holdUntil,
+    normalized.txId || order.tx_id || null, order.id).run();
   // Images now belong to a submitted proof: keep until delivery + 30 days
   // (createDelivery sets the final delete_after); cap pending at 90 days.
   for (const imageId of proofImageIds) {
@@ -2098,7 +2197,8 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
   }
   await notifyAdmin(env,
     isResubmit ? '💳 RM STUDIO 客人更新了付款證明' : '💳 RM STUDIO 付款證明待確認',
-    orderNotifyLines(env, { ...order, status: 'awaiting_confirmation' }), {
+    orderNotifyLines(env, { ...order, status: 'awaiting_confirmation',
+      tx_id: normalized.txId || order.tx_id || null }), {
       replyMarkup: { inline_keyboard: [[
         { text: '✅ 確認收款發號', callback_data: `confirm:${order.id}` },
         { text: '❌ 拒絕訂單', callback_data: `reject:${order.id}` },
@@ -2256,6 +2356,8 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
   // UDID 是裝置識別：只有持 orderToken 或本人登入才回傳，id+email 不給。
   if (canRevealDelivery) {
     out.udid = order.udid || null;
+    out.usdtRate = order.usdt_rate ?? null;
+    out.usdtAmount = order.usdt_amount ?? null;
     out.signTool = order.sign_tool || null;
     out.signToolLabel = signToolLabel(order.sign_tool);
     out.email = order.email;
@@ -2264,6 +2366,7 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
       const pi = paymentInstructionsFor(env, order);
       out.paymentInstructions = pi.instructions;
       out.paymentRules = pi.rules;
+      if (pi.usdt) out.usdtPayment = pi.usdt;
     }
   }
   return json({ order: out });
@@ -3019,7 +3122,24 @@ async function handleAdmin(env, request, path, now) {
       }
       next.lowStockThreshold = threshold;
     }
-    for (const key of ['announcement', 'memberEnabled', 'memberTiers', 'lowStockThreshold']) {
+    if (body.usdtRate !== undefined) {
+      const rate = Number(body.usdtRate);
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 1000) {
+        return json({ error: 'invalid_usdt_rate',
+          message: 'USDT 匯率須為大於 0 的數字（1 USDT = NT$X）。' }, 400);
+      }
+      next.usdtRate = rate;
+    }
+    if (body.usdtAddress !== undefined) {
+      const address = normalizeTronAddress(body.usdtAddress);
+      if (!address) {
+        return json({ error: 'invalid_usdt_address',
+          message: 'USDT 收款地址格式不正確（TRC20 地址為 T 開頭 34 字元）。' }, 400);
+      }
+      next.usdtAddress = address;
+    }
+    for (const key of ['announcement', 'memberEnabled', 'memberTiers',
+      'lowStockThreshold', 'usdtRate', 'usdtAddress']) {
       if (body[key] !== undefined) await setSetting(env, key, next[key], now);
     }
     return json({ ok: true, settings: await getSettings(env, now) });
@@ -3269,6 +3389,7 @@ async function handleAdmin(env, request, path, now) {
     const { results } = await env.DB.prepare(
       `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
               status, merchant_order_no, created_at, paid_at, udid, sign_tool,
+              usdt_rate, usdt_amount, usdt_address, tx_id,
               payment_proof_enc, payment_proof_iv, proof_submitted_at
          FROM orders ORDER BY created_at DESC LIMIT ?`
     ).bind(limit).all();
@@ -3297,6 +3418,8 @@ async function handleAdmin(env, request, path, now) {
         items: await orderItemsView(env, rest, now),
         amountMismatch: Boolean(proof && (
           (proof.method === 'bank' && Number(proof.amount) !== rest.total_twd)
+          || (proof.method === 'usdt' && rest.usdt_amount != null
+            && Number(proof.amount) < Number(rest.usdt_amount) - 1e-9)
           || (proof.method === 'apple' && Number(proof.totalAmount ?? 0) < rest.total_twd))),
       });
     }
@@ -3322,6 +3445,7 @@ async function handleAdmin(env, request, path, now) {
       `SELECT o.id, o.product_id, o.email, o.contact, o.payment_method,
               o.amount_twd, o.fee_twd, o.total_twd, o.status,
               o.merchant_order_no, o.created_at, o.proof_submitted_at, o.udid, o.sign_tool,
+              o.usdt_rate, o.usdt_amount, o.tx_id,
               o.paid_at, o.payment_proof_enc, o.payment_proof_iv,
               d.id AS delivery_id, d.inventory_item_id, d.viewed_at,
               d.created_at AS delivered_at
@@ -3346,7 +3470,8 @@ async function handleAdmin(env, request, path, now) {
         'total_twd', 'status', 'merchant_order_no', 'created_at',
         'proof_submitted_at', 'paid_at', 'proof_payer_name', 'proof_last_five',
         'proof_amount', 'proof_paid_at_text', 'proof_serial', 'proof_serials', 'proof_apple_total',
-        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at', 'udid', 'sign_tool'];
+        'delivery_id', 'inventory_item_id', 'delivered_at', 'viewed_at', 'udid', 'sign_tool',
+        'usdt_rate', 'usdt_amount', 'tx_id'];
       const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
       const lines = [cols.join(',')];
       for (const r of records) {
@@ -3358,6 +3483,7 @@ async function handleAdmin(env, request, path, now) {
           (r.proof?.entries || []).map((e) => `${e.serial} (${e.amount})`).join(' | '),
           r.proof?.totalAmount, r.delivery_id,
           r.inventory_item_id, r.delivered_at, r.viewed_at, r.udid, r.sign_tool,
+          r.usdt_rate, r.usdt_amount, r.tx_id || r.proof?.txId,
         ].map(esc).join(','));
       }
       return new Response(lines.join('\n'), {
