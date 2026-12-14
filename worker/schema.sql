@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS orders (
   product_id          TEXT NOT NULL REFERENCES products(id),
   email               TEXT NOT NULL,
   contact             TEXT NOT NULL DEFAULT '',
-  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','credit','atm','cvs')), -- launch: bank/apple; credit/atm/cvs reserved for future gateway
+  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','usdt','credit','atm','cvs')), -- bank/apple/usdt; credit/atm/cvs reserved for future gateway
   amount_twd          INTEGER NOT NULL,        -- product price
   fee_twd             INTEGER NOT NULL DEFAULT 0, -- future gateway fees; 0 for bank/apple
   total_twd           INTEGER NOT NULL,        -- amount charged at gateway
@@ -66,6 +66,12 @@ CREATE TABLE IF NOT EXISTS orders (
   paid_at             INTEGER,
   udid                TEXT,                    -- cert orders only: device UDID (migration-v15)
   sign_tool           TEXT,                    -- cert orders: quanneng/wanneng/gbox/rm-sign/files-only (migration-v16)
+  proof_submit_count  INTEGER NOT NULL DEFAULT 0, -- v14 anti-abuse counters
+  proof_upload_count  INTEGER NOT NULL DEFAULT 0,
+  usdt_rate           REAL,                    -- USDT orders: locked rate 1 USDT = NT$X (migration-v17)
+  usdt_amount         REAL,                    -- USDT orders: amount due, ceil to 2dp
+  usdt_address        TEXT,                    -- USDT orders: TRC20 receiving address snapshot
+  tx_id               TEXT,                    -- USDT orders: buyer-reported transaction hash
   expires_at          INTEGER NOT NULL         -- reservation / payment deadline, epoch ms
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
@@ -148,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_deliveries_order ON deliveries(order_id);
 CREATE TABLE IF NOT EXISTS proof_uploads (
   id           TEXT PRIMARY KEY,
   order_id     TEXT NOT NULL REFERENCES orders(id),
-  kind         TEXT NOT NULL CHECK (kind IN ('bank_receipt','apple_serial')),
+  kind         TEXT NOT NULL CHECK (kind IN ('bank_receipt','apple_serial','usdt_receipt')),
   r2_key       TEXT NOT NULL UNIQUE,           -- random key, never exposed publicly
   content_type TEXT NOT NULL,
   size         INTEGER NOT NULL,
