@@ -1215,7 +1215,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-8</div>
+    <div class="version">v2026.12.14-9</div>
   </div>
 </footer>
 
@@ -3600,6 +3600,18 @@ $('#admin-export-json').addEventListener('click', () => downloadExport('json'));
 showMsg('#admin-msg', '連不上商店伺服器。', 'err');
 }
 }
+function usdtVerifyHtml(o) {
+const st = o.usdt_verified || o.proof?.usdtVerified || '';
+if (!st) return '';
+const label = st === 'verified' ? '✅ 鏈上已驗證'
+: st === 'mismatch' ? '❌ 鏈上不符，請勿直接確認'
+: '⚠️ 未驗證（查鏈失敗，請人工核對）';
+const note = o.usdt_verify_note || o.proof?.usdtVerifyNote || '';
+const chain = o.usdt_chain_amount ?? o.proof?.usdtChainAmount;
+return '<div class="' + (st === 'verified' ? '' : 'warnbox') + '"><b>自動查鏈：'
++ label + '</b>' + (chain != null ? '｜鏈上金額 ' + Number(chain).toFixed(2) + ' USDT' : '')
++ (note ? '｜' + escHtml(note) : '') + '</div>';
+}
 function adminOrderCard(o, isDemo) {
 const p = PRODUCTS[o.product_id];
 let proofHtml = '<div>付款證明：尚未送出</div>';
@@ -3619,7 +3631,8 @@ proofHtml = '<div>應付：<b>' + Number(o.usdt_amount ?? o.usdtAmount ?? 0).toF
 + ' <a href="https://tronscan.org/#/transaction/' + encodeURIComponent(tx)
 + '" target="_blank" rel="noopener">Tronscan 查鏈</a>' : '') + '</div>'
 + (o.proof.fromAddress ? '<div style="word-break:break-all">轉出地址：'
-+ escHtml(o.proof.fromAddress) + '</div>' : '');
++ escHtml(o.proof.fromAddress) + '</div>' : '')
++ usdtVerifyHtml(o);
 } else if (o.proof && o.proof.method === 'apple') {
 const entries = o.proof.entries && o.proof.entries.length
 ? o.proof.entries : [{ serial: o.proof.serial, amount: o.proof.totalAmount }];
