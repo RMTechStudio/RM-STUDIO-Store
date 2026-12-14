@@ -72,10 +72,14 @@ CREATE TABLE IF NOT EXISTS orders (
   usdt_amount         REAL,                    -- USDT orders: amount due, ceil to 2dp
   usdt_address        TEXT,                    -- USDT orders: TRC20 receiving address snapshot
   tx_id               TEXT,                    -- USDT orders: buyer-reported transaction hash
+  usdt_verified       TEXT,                    -- verified/mismatch/unverified (migration-v18)
+  usdt_chain_amount   REAL,                    -- on-chain USDT amount from TronGrid
+  usdt_verify_note    TEXT,
   expires_at          INTEGER NOT NULL         -- reservation / payment deadline, epoch ms
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_user_uid ON orders(user_uid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_tx_id_unique ON orders(lower(tx_id)) WHERE tx_id IS NOT NULL;
 
 -- One row per unit in a (possibly cart) order; legacy orders have none and
 -- fall back to orders.product_id. See migration-v11-features.sql.
