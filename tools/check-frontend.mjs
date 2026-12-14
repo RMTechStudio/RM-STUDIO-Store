@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-6',
+  'v2026.12.14-7',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -116,7 +116,7 @@ const required = [
   'value="gbox"', 'value="rm-sign"', 'value="files-only"',
   '全能簽', '萬能簽', 'GBox', 'RM 簽', '只要證書檔案',
   'SIGN_TOOL_LABELS', 'currentSignTool', 'signTool: orderSignTool',
-  '證書商品僅接受銀行匯款，不接受 Apple 點數付款',
+  '證書商品僅接受銀行匯款或 USDT (TRC20)，不接受 Apple 點數付款',
   'pay-apple', 'appleRadio.disabled = hasCert',
   'delivery-files', 'data-delivery-file', 'downloadDeliveryFile', 'deliveryFilesHtml',
   'data-delivery-file-upload', 'data-delivery-file-delete', 'adminUploadDeliveryFile',
@@ -139,11 +139,24 @@ const required = [
   // v2026.12.14-6: 回報付款跳錯頁修復（hashchange 第二次 route 重置證明表單）
   'proofReportActive', 'if (proofReportActive) return;',
   "if (view !== 'checkout') proofReportActive = false;",
+  // v2026.12.14-7: USDT (TRC20) 收款
+  'pay-usdt', 'USDT (TRC20)', '只收 TRC20', '轉錯鏈無法找回',
+  'usdt-pay-box', 'usdt-pay-address', 'usdt-copy-address', 'usdt-qr',
+  'qrMatrix', 'drawUsdtQr', 'proof-usdt', 'proof-txid', 'proof-usdt-image',
+  'set-usdt-rate', 'set-usdt-address', 'usdtPayment', 'data-copy-tx',
+  'https://tronscan.org/#/transaction/', '退款以 USDT 退回原轉出地址',
+  'paymentMethodLabel',
+  // v2026.12.14-7: 交付檔案看不到修復（選檔直接送出自動上傳、交付頁不快取）
+  'uploadDeliveryFiles', 'pendingFiles', 'adminMsgScroll',
+  '選好檔案後直接按「送出交付內容」會自動上傳',
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
-check('checkout payment methods are bank/apple only',
-  JSON.stringify(payValues) === JSON.stringify(['bank', 'apple']), payValues.join(','));
+check('checkout payment methods are bank/apple/usdt',
+  JSON.stringify(payValues) === JSON.stringify(['bank', 'apple', 'usdt']),
+  payValues.join(','));
+check('no USDT receiving address in public page',
+  !html.includes('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz'));
 check('no bank account details in public page/config',
   !/BANK_TRANSFER_INFO|匯款帳號[:：]\s*\d/.test(html));
 check('does not claim PIN support',
@@ -195,12 +208,17 @@ check('announcement dismissal stored per day',
   html.includes('rm-announcement-dismissed') && html.includes('dismissed.date === today'));
 check('per-item fulfill sends orderItemId',
   html.includes('orderItemId: orderItemId || undefined'));
-check('cert bank-only warning on both cert cards + checkout (>=3)',
-  (html.match(/證書商品僅接受銀行匯款，不接受 Apple 點數付款/g) || []).length >= 3,
-  String((html.match(/證書商品僅接受銀行匯款，不接受 Apple 點數付款/g) || []).length));
+check('cert bank/usdt warning on both cert cards + checkout (>=3)',
+  (html.match(/證書商品僅接受銀行匯款或 USDT \(TRC20\)，不接受 Apple 點數付款/g) || []).length >= 3,
+  String((html.match(/證書商品僅接受銀行匯款或 USDT \(TRC20\)，不接受 Apple 點數付款/g) || []).length));
 check('sign tool radios five options',
   JSON.stringify([...html.matchAll(/name="sign-tool" value="([^"]+)"/g)].map((m) => m[1]))
     === JSON.stringify(['rm-sign', 'quanneng', 'wanneng', 'gbox', 'files-only']));
+
+check('delivery page refetches files (no loaded-token cache)',
+  !html.includes('deliveryLoadedFor === token'));
+check('fulfill uploads pending selected files before delivering',
+  /pendingFiles\.length[\s\S]{0,400}uploadDeliveryFiles\(orderId, orderItemId, pendingFiles\)/.test(html));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
