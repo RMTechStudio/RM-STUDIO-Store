@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-7)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.14-9)
 //
 // Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -97,6 +97,95 @@ export function paymentMethodLabel(method) {
   return method === 'bank' ? '銀行匯款'
     : method === 'apple' ? 'Apple 點數'
     : method === 'usdt' ? 'USDT (TRC20)' : String(method || '');
+}
+
+// USDT 自動查鏈（TronGrid 公開 API，無 key）：驗證交易成功、USDT 合約
+// Transfer、收款地址=訂單鎖定地址、鏈上金額>=應付。API 逾時/失敗不擋
+// 證明送出，標記 unverified 由 Chang 人工查鏈；不符標 mismatch 醒目警告，
+// 仍可人工確認（不硬擋，避免 API 誤判卡單）。
+export const USDT_TRC20_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+export function tronAddressToHex(addr) {
+  const v = normalizeTronAddress(addr); if (!v) return null;
+  let n = 0n;
+  for (const c of v) { const i = B58.indexOf(c); if (i < 0) return null; n = n * 58n + BigInt(i); }
+  let hex = n.toString(16); if (hex.length % 2) hex = '0' + hex;
+  // 25 bytes: 0x41 + 20-byte account + 4-byte checksum
+  if (hex.length !== 50 || !hex.startsWith('41')) return null;
+  return hex.slice(2, 42);
+}
+function eventAddressMatches(value, expectedBase58) {
+  const v = String(value || '').trim();
+  if (v === expectedBase58) return true;
+  const expectedHex = tronAddressToHex(expectedBase58); if (!expectedHex) return false;
+  let h = v.toLowerCase().replace(/^0x/, '');
+  if (h.startsWith('41') && h.length === 42) h = h.slice(2);
+  return h === expectedHex;
+}
+function eventValueUsdt(value) {
+  try {
+    const raw = typeof value === 'string' && /^0x[0-9a-f]+$/i.test(value)
+      ? BigInt(value) : BigInt(String(value).split('.')[0]);
+    return Number(raw) / 1e6;
+  } catch { return null; }
+}
+export function usdtVerifyLabel(status) {
+  return status === 'verified' ? '✅ 鏈上已驗證'
+    : status === 'mismatch' ? '❌ 鏈上不符'
+    : status === 'unverified' ? '⚠️ 未驗證（查鏈失敗，請人工核對）' : '';
+}
+export async function verifyUsdtOnChain(env, order, txId) {
+  const expectedAddress = order.usdt_address || DEFAULT_USDT_ADDRESS;
+  const due = order.usdt_amount != null ? Number(order.usdt_amount) : null;
+  const base = String(env.TRONGRID_BASE || 'https://api.trongrid.io').replace(/\/$/, '');
+  const fetchJson = async (url, opts = {}) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const res = await fetch(url, { ...opts, signal: ctrl.signal,
+        headers: { accept: 'application/json', ...(opts.headers || {}) } });
+      if (!res.ok) throw new Error('trongrid_' + res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  };
+  try {
+    const [eventsData, info] = await Promise.all([
+      fetchJson(`${base}/v1/transactions/${txId}/events`),
+      fetchJson(`${base}/wallet/gettransactioninfobyid`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ value: txId }) }).catch(() => null),
+    ]);
+    const events = Array.isArray(eventsData?.data) ? eventsData.data : [];
+    const receipt = info?.receipt?.result;
+    if (info && receipt && receipt !== 'SUCCESS') {
+      return { status: 'mismatch', chainAmount: null, note: `交易未成功（${receipt}）` };
+    }
+    const transfers = events.filter((e) => e.event_name === 'Transfer'
+      && eventAddressMatches(e.contract_address, USDT_TRC20_CONTRACT));
+    if (!transfers.length) {
+      // 查無事件可能是尚未索引：info 也空 -> 未驗證；info 成功但無 USDT 轉帳 -> 不符
+      if (!info || !Object.keys(info).length) {
+        return { status: 'unverified', chainAmount: null, note: '鏈上查無此交易（可能尚未確認）' };
+      }
+      return { status: 'mismatch', chainAmount: null, note: '此交易無 USDT (TRC20) 轉帳' };
+    }
+    let best = null;
+    for (const e of transfers) {
+      const amount = eventValueUsdt(e.result?.value);
+      const toOk = eventAddressMatches(e.result?.to, expectedAddress);
+      if (toOk && amount != null && (!best || amount > best)) best = amount;
+    }
+    if (best == null) {
+      return { status: 'mismatch', chainAmount: null, note: '收款地址不符（非本店地址）' };
+    }
+    if (due != null && best < due - 1e-9) {
+      return { status: 'mismatch', chainAmount: best,
+        note: `鏈上金額 ${best.toFixed(2)} USDT 不足應付 ${due.toFixed(2)} USDT` };
+    }
+    return { status: 'verified', chainAmount: best, note: `鏈上到帳 ${best.toFixed(2)} USDT` };
+  } catch {
+    return { status: 'unverified', chainAmount: null, note: 'TronGrid 查鏈失敗，請人工核對' };
+  }
 }
 
 // Disney+ is fulfilled per-order by customer service after payment is
@@ -921,6 +1010,7 @@ function orderNotifyLines(env, order, itemsText) {
       ? `應付：${Number(order.usdt_amount).toFixed(2)} USDT（匯率 1 USDT = NT$${order.usdt_rate}，TRC20）` : '',
     order.tx_id ? `TxID：${order.tx_id}` : '',
     order.tx_id ? `查鏈：https://tronscan.org/#/transaction/${order.tx_id}` : '',
+    order.usdt_verified ? `查鏈結果：${usdtVerifyLabel(order.usdt_verified)}${order.usdt_verify_note ? '（' + order.usdt_verify_note + '）' : ''}` : '',
     `購買者：${order.email}`,
     order.udid ? `UDID：${order.udid}` : '',
     order.sign_tool ? `簽名工具：${signToolLabel(order.sign_tool)}` : '',
@@ -2155,6 +2245,19 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
       proofUploadIds: proofImageIds,
     };
   }
+  // USDT TxID 查重 + 自動查鏈（同一訂單重送同 TxID 允許更新證明）。
+  let usdtVerify = null;
+  if (normalized.method === 'usdt') {
+    const dup = await env.DB.prepare(
+      `SELECT id FROM orders WHERE tx_id IS NOT NULL AND lower(tx_id) = ?
+         AND id != ? LIMIT 1 /*tx-id-dup*/`).bind(normalized.txId, order.id).first();
+    if (dup) return json({ error: 'tx_id_reused',
+      message: '此交易哈希 TxID 已被其他訂單使用，無法重複回報。如填錯請更正，確實已付款請聯絡客服。' }, 409);
+    usdtVerify = await verifyUsdtOnChain(env, order, normalized.txId);
+    normalized.usdtVerified = usdtVerify.status;
+    normalized.usdtChainAmount = usdtVerify.chainAmount;
+    normalized.usdtVerifyNote = usdtVerify.note;
+  }
   // At most 2 proof submits per order (v14 atomic counter). First submit
   // extends the reservation 24h + notifies; a resubmit only updates the
   // proof content, never extends the hold, and its notice is labelled as
@@ -2174,13 +2277,28 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
   const holdUntil = isResubmit
     ? order.expires_at
     : now + PROOF_HOLD_HOURS * 60 * 60 * 1000;
-  await env.DB.prepare(
-    `UPDATE orders
-        SET status = 'awaiting_confirmation', payment_proof_enc = ?,
-            payment_proof_iv = ?, proof_submitted_at = ?, expires_at = ?, tx_id = ?
-      WHERE id = ?`
-  ).bind(cipher.enc, cipher.iv, now, holdUntil,
-    normalized.txId || order.tx_id || null, order.id).run();
+  try {
+    await env.DB.prepare(
+      `UPDATE orders
+          SET status = 'awaiting_confirmation', payment_proof_enc = ?,
+              payment_proof_iv = ?, proof_submitted_at = ?, expires_at = ?, tx_id = ?,
+              usdt_verified = ?, usdt_chain_amount = ?, usdt_verify_note = ?
+        WHERE id = ?`
+    ).bind(cipher.enc, cipher.iv, now, holdUntil,
+      normalized.txId || order.tx_id || null,
+      usdtVerify?.status ?? order.usdt_verified ?? null,
+      usdtVerify?.chainAmount ?? order.usdt_chain_amount ?? null,
+      usdtVerify?.note ?? order.usdt_verify_note ?? null, order.id).run();
+  } catch (err) {
+    if (!/usdt_verified|no such column/i.test(String(err?.message || err))) throw err;
+    await env.DB.prepare(
+      `UPDATE orders
+          SET status = 'awaiting_confirmation', payment_proof_enc = ?,
+              payment_proof_iv = ?, proof_submitted_at = ?, expires_at = ?, tx_id = ?
+        WHERE id = ?`
+    ).bind(cipher.enc, cipher.iv, now, holdUntil,
+      normalized.txId || order.tx_id || null, order.id).run();
+  }
   // Images now belong to a submitted proof: keep until delivery + 30 days
   // (createDelivery sets the final delete_after); cap pending at 90 days.
   for (const imageId of proofImageIds) {
@@ -2198,13 +2316,16 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
   await notifyAdmin(env,
     isResubmit ? '💳 RM STUDIO 客人更新了付款證明' : '💳 RM STUDIO 付款證明待確認',
     orderNotifyLines(env, { ...order, status: 'awaiting_confirmation',
-      tx_id: normalized.txId || order.tx_id || null }), {
+      tx_id: normalized.txId || order.tx_id || null,
+      usdt_verified: usdtVerify?.status ?? order.usdt_verified ?? null,
+      usdt_verify_note: usdtVerify?.note ?? order.usdt_verify_note ?? null }), {
       replyMarkup: { inline_keyboard: [[
         { text: '✅ 確認收款發號', callback_data: `confirm:${order.id}` },
         { text: '❌ 拒絕訂單', callback_data: `reject:${order.id}` },
       ]] },
     });
-  return json({ ok: true, status: 'awaiting_confirmation', resubmit: isResubmit });
+  return json({ ok: true, status: 'awaiting_confirmation', resubmit: isResubmit,
+    ...(usdtVerify ? { usdtVerified: usdtVerify.status } : {}) });
 }
 
 // Payment instructions (incl. bank details) are revealed only to whoever
@@ -3389,7 +3510,7 @@ async function handleAdmin(env, request, path, now) {
     const { results } = await env.DB.prepare(
       `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
               status, merchant_order_no, created_at, paid_at, udid, sign_tool,
-              usdt_rate, usdt_amount, usdt_address, tx_id,
+              usdt_rate, usdt_amount, usdt_address, tx_id, usdt_verified, usdt_chain_amount, usdt_verify_note,
               payment_proof_enc, payment_proof_iv, proof_submitted_at
          FROM orders ORDER BY created_at DESC LIMIT ?`
     ).bind(limit).all();
@@ -3416,11 +3537,11 @@ async function handleAdmin(env, request, path, now) {
         couponDiscountTwd: rest.coupon_discount_twd ?? 0,
         couponCode: rest.coupon_code ?? null,
         items: await orderItemsView(env, rest, now),
-        amountMismatch: Boolean(proof && (
+        amountMismatch: Boolean(rest.usdt_verified === 'mismatch' || (proof && (
           (proof.method === 'bank' && Number(proof.amount) !== rest.total_twd)
           || (proof.method === 'usdt' && rest.usdt_amount != null
             && Number(proof.amount) < Number(rest.usdt_amount) - 1e-9)
-          || (proof.method === 'apple' && Number(proof.totalAmount ?? 0) < rest.total_twd))),
+          || (proof.method === 'apple' && Number(proof.totalAmount ?? 0) < rest.total_twd)))),
       });
     }
     return json({ orders });
