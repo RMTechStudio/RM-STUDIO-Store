@@ -20,7 +20,12 @@ const testKeyPair = await crypto.subtle.generateKey(
 const testJwk = await crypto.subtle.exportKey('jwk', testKeyPair.publicKey);
 testJwk.kid = 'test-key-1'; testJwk.alg = 'RS256'; testJwk.use = 'sig';
 const realFetch = globalThis.fetch;
+let trongridMock = null; // (url, opts) => Response | null; null = API 失敗降級
 globalThis.fetch = async (url, opts) => {
+  if (String(url).includes('api.trongrid.io')) {
+    if (trongridMock) return trongridMock(String(url), opts);
+    return new Response('{}', { status: 503 });
+  }
   if (String(url).includes('googleapis.com/service_accounts')) {
     return new Response(JSON.stringify({ keys: [testJwk] }), {
       headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' },
@@ -642,6 +647,10 @@ class FakeD1 {
     if (sql.includes('FROM orders WHERE merchant_order_no = ?')) {
       return ord.find((o) => o.merchant_order_no === p[0]) || null;
     }
+    if (sql.includes('lower(tx_id)')) {
+      const c = ord.find((o) => o.tx_id && o.tx_id.toLowerCase() === p[0] && o.id !== p[1]);
+      return c ? { id: c.id } : null;
+    }
     if (sql.includes('FROM orders WHERE id = ?')) {
       return ord.find((o) => o.id === p[0]) || null;
     }
@@ -668,11 +677,13 @@ class FakeD1 {
       return 1;
     }
     if (sql.includes("SET status = 'awaiting_confirmation'")) {
-      const o = ord.find((x) => x.id === p[5]);
+      const hasVerify = sql.includes('usdt_verified');
+      const o = ord.find((x) => x.id === p[hasVerify ? 8 : 5]);
       if (!o) return 0;
       o.status = 'awaiting_confirmation';
       o.payment_proof_enc = p[0]; o.payment_proof_iv = p[1];
       o.proof_submitted_at = p[2]; o.expires_at = p[3]; o.tx_id = p[4] ?? null;
+      if (hasVerify) { o.usdt_verified = p[5]; o.usdt_chain_amount = p[6]; o.usdt_verify_note = p[7]; }
       return 1;
     }
     if (sql.startsWith('UPDATE orders SET status = ?')) {
@@ -3207,4 +3218,76 @@ test('delivery files: uploaded AFTER text delivery visible on delivery page + my
   mine = await userReq(env, '/api/my/orders', { method: 'GET' });
   assert.equal(mine.data.orders[0].items[0].deliveryFiles.length, 1,
     'my orders must list late-uploaded file');
+});
+
+// ------------------------------------------------- v2026.12.14-9 TxID 查重+查鏈
+const USDT_ADDR = 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz';
+function mockTronGrid({ to = USDT_ADDR, value = '3100000', receipt = 'SUCCESS' } = {}) {
+  trongridMock = (url) => {
+    if (url.includes('/events')) return new Response(JSON.stringify({ data: [{
+      event_name: 'Transfer',
+      contract_address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      result: { from: USDT_ADDR, to, value },
+    }] }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ receipt: { result: receipt } }),
+      { headers: { 'content-type': 'application/json' } });
+  };
+}
+async function usdtOrderWithProof(env, txId, amount = 3.1) {
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'usdt' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  const order = { ...ok.data.order, _token: ok.data.payment.orderToken };
+  const proof = await submitProof(env, order,
+    { txId, amount, paidAtText: '12/14 09:00' }, 'buyer@example.test', NOW, order._token);
+  return { order, proof };
+}
+test('usdt verify: on-chain success marks verified + admin sees it', async () => {
+  const env = makeEnv(); mockTronGrid({ value: '3100000' });
+  try {
+    const { proof } = await usdtOrderWithProof(env, 'a'.repeat(64));
+    assert.equal(proof.res.status, 200, JSON.stringify(proof.data));
+    assert.equal(proof.data.usdtVerified, 'verified');
+    assert.equal(env.DB.orders[0].usdt_verified, 'verified');
+    assert.equal(env.DB.orders[0].usdt_chain_amount, 3.1);
+    const admin = await adminReq11(env, '/api/admin/orders');
+    assert.equal(admin.data.orders[0].usdt_verified, 'verified');
+    assert.equal(admin.data.orders[0].amountMismatch, false);
+  } finally { trongridMock = null; }
+});
+test('usdt verify: insufficient on-chain amount marks mismatch', async () => {
+  const env = makeEnv(); mockTronGrid({ value: '1000000' });
+  try {
+    const { proof } = await usdtOrderWithProof(env, 'b'.repeat(64));
+    assert.equal(proof.res.status, 200, '不符不擋送出');
+    assert.equal(proof.data.usdtVerified, 'mismatch');
+    const admin = await adminReq11(env, '/api/admin/orders');
+    assert.equal(admin.data.orders[0].amountMismatch, true);
+    assert.match(admin.data.orders[0].usdt_verify_note, /不足/);
+  } finally { trongridMock = null; }
+});
+test('usdt verify: TronGrid failure degrades to unverified, proof still accepted', async () => {
+  const env = makeEnv(); trongridMock = null; // 503
+  const { proof } = await usdtOrderWithProof(env, 'd'.repeat(64));
+  assert.equal(proof.res.status, 200, JSON.stringify(proof.data));
+  assert.equal(proof.data.usdtVerified, 'unverified');
+  assert.equal(env.DB.orders[0].status, 'awaiting_confirmation');
+});
+test('usdt txid reuse: other order blocked (case-insensitive), same order resubmit ok', async () => {
+  const env = makeEnv(); mockTronGrid({});
+  try {
+    const txId = 'e'.repeat(64);
+    const first = await usdtOrderWithProof(env, txId);
+    assert.equal(first.proof.res.status, 200);
+    // 同一訂單重送同 TxID（大寫）允許
+    const again = await submitProof(env, first.order,
+      { txId: txId.toUpperCase(), amount: 3.1, paidAtText: '12/14 09:05' },
+      'buyer@example.test', NOW, first.order._token, { upload: false });
+    assert.equal(again.res.status, 200, JSON.stringify(again.data));
+    // 另一筆訂單用同 TxID 擋下
+    const second = await usdtOrderWithProof(env, txId.toUpperCase());
+    assert.equal(second.proof.res.status, 409);
+    assert.equal(second.proof.data.error, 'tx_id_reused');
+    assert.ok(/[一-鿿]/.test(second.proof.data.message));
+  } finally { trongridMock = null; }
 });
