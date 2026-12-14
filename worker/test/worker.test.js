@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   handleRequest, isCertProductId, newebpayEncrypt, newebpayTradeSha,
-  normalizeSignTool, normalizeUdid, parseBulkInventory, sanitizeDeliveryFilename,
-  telegramWebhookSecret, verifyFirebaseIdToken,
+  normalizeSignTool, normalizeTronAddress, normalizeTxId, normalizeUdid,
+  parseBulkInventory, sanitizeDeliveryFilename, telegramWebhookSecret,
+  usdtAmountFor, verifyFirebaseIdToken,
 } from '../src/index.js';
 
 const NOW = 1_700_000_000_000;
@@ -373,6 +374,7 @@ class FakeD1 {
         created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
         user_uid: p[13] ?? null, subtotal_twd: p[14], member_discount_twd: p[15],
         coupon_discount_twd: p[16], coupon_code: p[17], udid: p[18] ?? null, sign_tool: p[19] ?? null,
+        usdt_rate: p[20] ?? null, usdt_amount: p[21] ?? null, usdt_address: p[22] ?? null, tx_id: null,
       });
       return 1;
     }
@@ -601,7 +603,9 @@ class FakeD1 {
         merchant_order_no: p[9], delivery_token_hash: null,
         payment_proof_enc: null, payment_proof_iv: null, proof_submitted_at: null,
         created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
-        user_uid: p[13] ?? null, udid: p[14] ?? null, sign_tool: p[15] ?? null, proof_submit_count: 0, proof_upload_count: 0,
+        user_uid: p[13] ?? null, udid: p[14] ?? null, sign_tool: p[15] ?? null,
+        usdt_rate: p[16] ?? null, usdt_amount: p[17] ?? null, usdt_address: p[18] ?? null, tx_id: null,
+        proof_submit_count: 0, proof_upload_count: 0,
       });
       return 1;
     }
@@ -664,11 +668,11 @@ class FakeD1 {
       return 1;
     }
     if (sql.includes("SET status = 'awaiting_confirmation'")) {
-      const o = ord.find((x) => x.id === p[4]);
+      const o = ord.find((x) => x.id === p[5]);
       if (!o) return 0;
       o.status = 'awaiting_confirmation';
       o.payment_proof_enc = p[0]; o.payment_proof_iv = p[1];
-      o.proof_submitted_at = p[2]; o.expires_at = p[3];
+      o.proof_submitted_at = p[2]; o.expires_at = p[3]; o.tx_id = p[4] ?? null;
       return 1;
     }
     if (sql.startsWith('UPDATE orders SET status = ?')) {
@@ -3075,4 +3079,132 @@ test('buyer logged in can re-report proof without orderToken; status exposes ent
   assert.equal(denied.status, 403);
   const deniedData = await denied.json();
   assert.ok(/[\u4e00-\u9fff]/.test(deniedData.message || ''));
+});
+
+// ------------------------------------------------- v2026.12.14-7 USDT (TRC20)
+test('usdt helpers: rate ceil to 2dp, address/txid formats', () => {
+  assert.equal(usdtAmountFor(199, 32), 6.22);
+  assert.equal(usdtAmountFor(500, 32), 15.63);
+  assert.equal(usdtAmountFor(320, 32), 10);
+  assert.equal(usdtAmountFor(99, 31.5), 3.15);
+  assert.equal(usdtAmountFor(100, 0), null);
+  assert.equal(normalizeTronAddress('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz'),
+    'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz');
+  assert.equal(normalizeTronAddress('0x1234'), null);
+  assert.equal(normalizeTronAddress('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bks'), null);
+  assert.equal(normalizeTxId('A'.repeat(64)), 'a'.repeat(64));
+  assert.equal(normalizeTxId('0x' + 'b'.repeat(64)), 'b'.repeat(64));
+  assert.equal(normalizeTxId('xyz'), null);
+});
+
+test('usdt order: locks rate/amount/address, cert allowed, address only after order', async () => {
+  const env = makeEnv();
+  // 公開商品 API 不顯示收款地址
+  const pub = await (await handleRequest(req('/api/products'), env, NOW)).json();
+  assert.ok(!JSON.stringify(pub).includes('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz'));
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-iphone-35', qty: 1 }], paymentMethod: 'usdt',
+    udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.paymentMethod, 'usdt');
+  assert.equal(ok.data.order.usdtRate, 32);
+  assert.equal(ok.data.order.usdtAmount, 6.22);
+  assert.equal(ok.data.payment.usdt.address, 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz');
+  assert.equal(ok.data.payment.usdt.network, 'TRC20');
+  assert.match(ok.data.payment.instructions, /只收 TRC20/);
+  assert.equal(env.DB.orders[0].usdt_amount, 6.22);
+  assert.equal(env.DB.orders[0].usdt_address, 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz');
+  // id+email 公開查詢不給地址/應付 USDT；本人登入可回報並看得到
+  const anon = await (await handleRequest(
+    req(`/api/orders/${ok.data.order.id}/status?email=buyer@example.test`), env, NOW)).json();
+  assert.equal(anon.order.usdtPayment, undefined);
+  assert.ok(!JSON.stringify(anon).includes('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz'));
+  const mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  assert.equal(mine.data.orders[0].canReportProof, true);
+  assert.equal(mine.data.orders[0].usdtPayment.amount, 6.22);
+  assert.equal(mine.data.orders[0].usdtPayment.address,
+    'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz');
+});
+
+test('usdt proof: txid validated, awaiting, admin sees tx/amount, mismatch flagged', async () => {
+  const env = makeEnv();
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'usdt' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  const order = { ...ok.data.order, _token: ok.data.payment.orderToken };
+  const bad = await submitProof(env, order, {
+    txId: 'not-a-hash', amount: 3.1, paidAtText: '12/14 08:00' });
+  assert.equal(bad.res.status, 400);
+  assert.equal(bad.data.error, 'invalid_tx_id');
+  const txId = 'c'.repeat(64);
+  const good = await submitProof(env, order, {
+    txId, fromAddress: 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz',
+    amount: 3.09, paidAtText: '12/14 08:00' }, 'buyer@example.test', NOW,
+    order._token, { upload: false });
+  assert.equal(good.res.status, 200, JSON.stringify(good.data));
+  assert.equal(env.DB.orders[0].status, 'awaiting_confirmation');
+  assert.equal(env.DB.orders[0].tx_id, txId);
+  const admin = await adminReq11(env, '/api/admin/orders');
+  assert.equal(admin.data.orders[0].payment_method, 'usdt');
+  assert.equal(admin.data.orders[0].usdt_amount, 3.1);
+  assert.equal(admin.data.orders[0].tx_id, txId);
+  assert.equal(admin.data.orders[0].proof.txId, txId);
+  assert.equal(admin.data.orders[0].amountMismatch, true, '少付應警告');
+});
+
+test('usdt settings: rate/address editable + validated, new orders use new rate', async () => {
+  const env = makeEnv();
+  const badRate = await adminReq11(env, '/api/admin/settings', { method: 'PUT',
+    body: { settings: { usdtRate: 0 } } });
+  assert.equal(badRate.res.status, 400);
+  assert.equal(badRate.data.error, 'invalid_usdt_rate');
+  const badAddr = await adminReq11(env, '/api/admin/settings', { method: 'PUT',
+    body: { settings: { usdtAddress: 'hello' } } });
+  assert.equal(badAddr.res.status, 400);
+  assert.equal(badAddr.data.error, 'invalid_usdt_address');
+  const set = await adminReq11(env, '/api/admin/settings', { method: 'PUT',
+    body: { settings: { usdtRate: 30,
+      usdtAddress: 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz' } } });
+  assert.equal(set.res.status, 200, JSON.stringify(set.data));
+  assert.equal(set.data.settings.usdtRate, 30);
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'usdt' } });
+  assert.equal(ok.data.order.usdtRate, 30);
+  assert.equal(ok.data.order.usdtAmount, 3.3);
+});
+
+test('delivery files: uploaded AFTER text delivery visible on delivery page + my orders', async () => {
+  const env = makeEnv();
+  const ok = await userReq(env, '/api/orders', { body: {
+    items: [{ productId: 'cert-iphone-35', qty: 1 }], paymentMethod: 'bank',
+    udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' } });
+  const orderId = ok.data.order.id;
+  await submitProof(env, ok.data.order, { payerName: 'T', lastFive: '12345',
+    amount: 199, paidAtText: 'now' }, 'buyer@example.test', NOW,
+    ok.data.payment.orderToken);
+  await adminReq11(env, `/api/admin/orders/${orderId}/confirm`, { method: 'POST' });
+  // 先只交付文字（Chang 實測情境），此時交付頁無檔案
+  const fulfill = await adminReq11(env, `/api/admin/orders/${orderId}/fulfill`, {
+    method: 'POST', body: { payload: 'RMSTUDIO' } });
+  assert.equal(fulfill.res.status, 200, JSON.stringify(fulfill.data));
+  let mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  const token = mine.data.orders[0].items[0].deliveryToken;
+  let delivery = await (await handleRequest(
+    req(`/api/delivery/${encodeURIComponent(token)}`), env, NOW)).json();
+  assert.equal(delivery.files.length, 0);
+  // 交付後補上傳 p12（後台已交付檔案管理，orderItemId 留空）
+  const form = new FormData();
+  form.append('file', new File([new Uint8Array([1, 2, 3])], 'cert.p12'));
+  const up = await handleRequest(new Request(
+    `https://api.example.test/api/admin/orders/${orderId}/delivery-files`, {
+      method: 'POST', body: form,
+      headers: { authorization: `Bearer ${env.ADMIN_TOKEN}` } }), env, NOW);
+  assert.equal(up.status, 201, JSON.stringify(await up.clone().json()));
+  delivery = await (await handleRequest(
+    req(`/api/delivery/${encodeURIComponent(token)}`), env, NOW)).json();
+  assert.equal(delivery.files.length, 1, 'delivery page must list late-uploaded file');
+  assert.equal(delivery.files[0].filename, 'cert.p12');
+  mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  assert.equal(mine.data.orders[0].items[0].deliveryFiles.length, 1,
+    'my orders must list late-uploaded file');
 });
