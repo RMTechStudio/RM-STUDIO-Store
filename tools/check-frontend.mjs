@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.14-7',
+  'v2026.12.14-8',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
   'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330',
@@ -220,5 +220,8 @@ check('delivery page refetches files (no loaded-token cache)',
 check('fulfill uploads pending selected files before delivering',
   /pendingFiles\.length[\s\S]{0,400}uploadDeliveryFiles\(orderId, orderItemId, pendingFiles\)/.test(html));
 
+check('cert checkout blocks apple only, allows bank/usdt (v8)',
+  html.includes("if (paymentMethod === 'apple')")
+  && !html.includes("if (paymentMethod !== 'bank')"));
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
