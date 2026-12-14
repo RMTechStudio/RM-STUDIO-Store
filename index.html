@@ -1215,7 +1215,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-7</div>
+    <div class="version">v2026.12.14-8</div>
   </div>
 </footer>
 
@@ -2586,8 +2586,8 @@ if (!orderSignTool || !SIGN_TOOL_LABELS[orderSignTool]) {
 showMsg('#checkout-msg', '證書訂單請選擇簽名工具：全能簽／萬能簽／GBox／RM 簽／只要證書檔案。', 'err');
 return;
 }
-if (paymentMethod !== 'bank') {
-showMsg('#checkout-msg', '證書商品僅接受銀行匯款或 USDT (TRC20)，不接受 Apple 點數付款，請改選銀行匯款。', 'err');
+if (paymentMethod === 'apple') {
+showMsg('#checkout-msg', '證書商品僅接受銀行匯款或 USDT (TRC20)，不接受 Apple 點數付款，請改選銀行匯款或 USDT。', 'err');
 return;
 }
 }
