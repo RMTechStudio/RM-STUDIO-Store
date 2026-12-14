@@ -3222,14 +3222,16 @@ test('delivery files: uploaded AFTER text delivery visible on delivery page + my
 
 // ------------------------------------------------- v2026.12.14-9 TxID 查重+查鏈
 const USDT_ADDR = 'TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz';
-function mockTronGrid({ to = USDT_ADDR, value = '3100000', receipt = 'SUCCESS' } = {}) {
+function mockTronGrid({ to = USDT_ADDR, from = USDT_ADDR, value = '3100000',
+  receipt = 'SUCCESS', blockTimestamp = NOW + 60_000 } = {}) {
   trongridMock = (url) => {
     if (url.includes('/events')) return new Response(JSON.stringify({ data: [{
-      event_name: 'Transfer',
+      event_name: 'Transfer', block_timestamp: blockTimestamp,
       contract_address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
-      result: { from: USDT_ADDR, to, value },
+      result: { from, to, value },
     }] }), { headers: { 'content-type': 'application/json' } });
-    return new Response(JSON.stringify({ receipt: { result: receipt } }),
+    return new Response(JSON.stringify({ receipt: { result: receipt },
+      blockTimeStamp: blockTimestamp }),
       { headers: { 'content-type': 'application/json' } });
   };
 }
@@ -3239,7 +3241,7 @@ async function usdtOrderWithProof(env, txId, amount = 3.1) {
   assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
   const order = { ...ok.data.order, _token: ok.data.payment.orderToken };
   const proof = await submitProof(env, order,
-    { txId, amount, paidAtText: '12/14 09:00' }, 'buyer@example.test', NOW, order._token);
+    { txId, fromAddress: USDT_ADDR, amount, paidAtText: '12/14 09:00' }, 'buyer@example.test', NOW, order._token);
   return { order, proof };
 }
 test('usdt verify: on-chain success marks verified + admin sees it', async () => {
@@ -3289,5 +3291,58 @@ test('usdt txid reuse: other order blocked (case-insensitive), same order resubm
     assert.equal(second.proof.res.status, 409);
     assert.equal(second.proof.data.error, 'tx_id_reused');
     assert.ok(/[一-鿿]/.test(second.proof.data.message));
+  } finally { trongridMock = null; }
+});
+
+// ------------------------------------------------- v2026.12.15-1 查鏈時間+轉出地址
+test('usdt verify: old transaction (before order) marks mismatch', async () => {
+  const env = makeEnv();
+  mockTronGrid({ blockTimestamp: NOW - 60 * 60 * 1000 }); // 下單前 1 小時
+  try {
+    const { proof } = await usdtOrderWithProof(env, 'f'.repeat(64));
+    assert.equal(proof.res.status, 200, '不符不擋送出');
+    assert.equal(proof.data.usdtVerified, 'mismatch');
+    const admin = await adminReq11(env, '/api/admin/orders');
+    assert.match(admin.data.orders[0].usdt_verify_note, /早於下單/);
+    assert.equal(admin.data.orders[0].amountMismatch, true);
+  } finally { trongridMock = null; }
+});
+test('usdt verify: from address mismatch marks mismatch', async () => {
+  const env = makeEnv();
+  // 鏈上 from 是別的地址（用合約地址當假 from），客人填 USDT_ADDR
+  mockTronGrid({ from: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' });
+  try {
+    const { proof } = await usdtOrderWithProof(env, '1'.repeat(64));
+    assert.equal(proof.res.status, 200);
+    assert.equal(proof.data.usdtVerified, 'mismatch');
+    const admin = await adminReq11(env, '/api/admin/orders');
+    assert.match(admin.data.orders[0].usdt_verify_note, /轉出地址不符/);
+  } finally { trongridMock = null; }
+});
+test('usdt proof: missing from address blocked; invalid format blocked', async () => {
+  const env = makeEnv(); mockTronGrid({});
+  try {
+    const ok = await userReq(env, '/api/orders', { body: {
+      items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'usdt' } });
+    const order = { ...ok.data.order, _token: ok.data.payment.orderToken };
+    const missing = await submitProof(env, order,
+      { txId: '2'.repeat(64), amount: 3.1, paidAtText: '12/15 08:00' },
+      'buyer@example.test', NOW, order._token);
+    assert.equal(missing.res.status, 400);
+    assert.equal(missing.data.error, 'missing_from_address');
+    assert.ok(/[一-鿿]/.test(missing.data.message));
+    const invalid = await submitProof(env, order,
+      { txId: '2'.repeat(64), fromAddress: 'hello', amount: 3.1,
+        paidAtText: '12/15 08:00' },
+      'buyer@example.test', NOW, order._token, { upload: false });
+    assert.equal(invalid.res.status, 400);
+    assert.equal(invalid.data.error, 'invalid_from_address');
+    // 補齊轉出地址後正常通過且查鏈 verified（時間在下單後、from 相符）
+    const good = await submitProof(env, order,
+      { txId: '2'.repeat(64), fromAddress: USDT_ADDR, amount: 3.1,
+        paidAtText: '12/15 08:00' },
+      'buyer@example.test', NOW, order._token, { upload: false });
+    assert.equal(good.res.status, 200, JSON.stringify(good.data));
+    assert.equal(good.data.usdtVerified, 'verified');
   } finally { trongridMock = null; }
 });
