@@ -761,8 +761,8 @@ footer a{color:var(--text)}
           <div id="proof-usdt" style="display:none">
             <label for="proof-txid">交易哈希 TxID（必填）</label>
             <input type="text" id="proof-txid" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="64 位英數字，在錢包／交易所轉帳紀錄複製">
-            <label for="proof-usdt-from">轉出地址（選填）</label>
-            <input type="text" id="proof-usdt-from" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="T 開頭 34 字元，退款退回此地址">
+            <label for="proof-usdt-from">轉出地址（必填）</label>
+            <input type="text" id="proof-usdt-from" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="你轉出 USDT 的地址，T 開頭 34 字元，退款退回此地址">
             <label for="proof-usdt-amount">轉出 USDT 金額</label>
             <input type="text" id="proof-usdt-amount" inputmode="decimal" placeholder="例：6.22">
             <label for="proof-usdt-time">轉帳時間</label>
@@ -1215,7 +1215,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.14-9</div>
+    <div class="version">v2026.12.15-1</div>
   </div>
 </footer>
 
@@ -3001,8 +3001,11 @@ paidAtText: $('#proof-usdt-time').value.trim(),
 if (!/^[0-9a-f]{64}$/.test(proof.txId)) {
 showProofError('TxID 格式不正確：應為 64 位英數字，請到錢包／交易所轉帳紀錄複製。'); return;
 }
-if (proof.fromAddress && !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(proof.fromAddress)) {
-showProofError('轉出地址格式不正確：應為 T 開頭 34 字元，或留空。'); return;
+if (!proof.fromAddress) {
+showProofError('請填寫轉出地址（你轉出 USDT 的 TRC20 地址）。'); return;
+}
+if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(proof.fromAddress)) {
+showProofError('轉出地址格式不正確：應為 T 開頭 34 字元。'); return;
 }
 if (!proof.amount || proof.amount <= 0) { showProofError('請填寫轉出 USDT 金額。'); return; }
 if (!proof.paidAtText) { showProofError('請填寫轉帳時間。'); return; }
