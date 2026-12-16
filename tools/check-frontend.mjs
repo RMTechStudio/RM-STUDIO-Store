@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.16-3',
+  'v2026.12.16-4',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -265,6 +265,16 @@ check('redeem preview never silent (global init + immediate bind + loading/error
   && html.includes("'兌換碼查詢失敗，請稍後再試。'")
   && html.includes("'連不上商店伺服器，請檢查網路後再試一次。'")
   && html.includes("$('#redeem-preview-btn').addEventListener('click', previewRedeem)"));
+
+check('redeem admin fns exposed globally (tab entry + loadAdminAll + products sync)',
+  html.includes('window.syncRedeemProductOptions = syncRedeemProductOptions')
+  && html.includes('window.loadAdminRedemption = loadAdminRedemption'));
+check('redeem UDID return not hijacked by checkout restore',
+  html.includes("if (!hash.startsWith('#/checkout')) return false;"));
+check('redeem waits for auth restore + stale preview invalidated + copy feedback',
+  html.includes('waitForAuthUser') && html.includes('redeemPreviewCode')
+  && html.includes('兌換碼已變更，請重新按')
+  && html.includes('已複製到剪貼簿'));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
