@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   handleRequest, isCertProductId, newebpayEncrypt, newebpayTradeSha,
   normalizeSignTool, normalizeTronAddress, normalizeTxId, normalizeUdid,
+  generateRedemptionCode, normalizeRedemptionCode,
   parseBulkInventory, sanitizeDeliveryFilename, telegramWebhookSecret,
   usdtAmountFor, verifyFirebaseIdToken,
 } from '../src/index.js';
@@ -73,6 +74,8 @@ class FakeD1 {
     this.settings = new Map();
     this.stockAlerts = [];
     this.blacklist = [];
+    this.redemptionCodes = [];
+    this.redemptionAttempts = [];
     for (const prod of this.products) {
       prod.description = prod.description || '';
       prod.sale_price_twd = prod.sale_price_twd ?? null;
@@ -131,6 +134,78 @@ class FakeD1 {
         buyer_delivered_at: delivery?.created_at ?? null,
       };
     };
+
+
+    // --- v19 redemption codes ---
+    if (sql.includes('/*v19-probe')) {
+      if (this.noV19) throw new Error('no such table: redemption_codes');
+      return null;
+    }
+    if (sql.includes('/*redeem-failure-count*/')) {
+      return { c: this.redemptionAttempts.filter(
+        (a) => a.user_uid === p[0] && a.created_at > p[1]).length };
+    }
+    if (sql.includes('/*redeem-attempt-insert*/')) {
+      this.redemptionAttempts.push({ id: p[0], user_uid: p[1], email: p[2],
+        created_at: p[3] });
+      return 1;
+    }
+    if (sql.includes('/*redeem-by-hash*/')) {
+      return this.redemptionCodes.find((c) => c.code_hash === p[0]) || null;
+    }
+    if (sql.includes('/*redeem-by-id*/')) {
+      return this.redemptionCodes.find((c) => c.id === p[0]) || null;
+    }
+    if (sql.includes('/*redeem-insert*/')) {
+      if (this.redemptionCodes.some((c) => c.code_hash === p[1])) {
+        throw new Error('UNIQUE constraint failed: code_hash');
+      }
+      this.redemptionCodes.push({ id: p[0], code_hash: p[1], product_id: p[2],
+        note: p[3], status: 'unused', expires_at: p[4], created_at: p[5],
+        used_at: null, used_by_uid: null, used_by_email: null, order_id: null });
+      return 1;
+    }
+    if (sql.includes('/*redeem-list*/')) {
+      return [...this.redemptionCodes]
+        .sort((a, b) => b.created_at - a.created_at).slice(0, 200)
+        .map((c) => { const prod = this.products.find((x) => x.id === c.product_id);
+          return { ...c, product_name: prod?.name, variant_label: prod?.variant_label }; });
+    }
+    if (sql.includes('/*redeem-claim*/')) {
+      const c = this.redemptionCodes.find((x) => x.id === p[4]);
+      if (!c || c.status !== 'unused'
+          || (c.expires_at !== null && c.expires_at < p[5])) return 0;
+      c.status = 'used'; c.used_at = p[0]; c.used_by_uid = p[1];
+      c.used_by_email = p[2]; c.order_id = p[3];
+      return 1;
+    }
+    if (sql.includes('/*redeem-unclaim*/')) {
+      const c = this.redemptionCodes.find((x) => x.id === p[0] && x.order_id === p[1]);
+      if (!c) return 0;
+      c.status = 'unused'; c.used_at = null; c.used_by_uid = null;
+      c.used_by_email = null; c.order_id = null;
+      return 1;
+    }
+    if (sql.includes('/*redeem-disable*/')) {
+      const c = this.redemptionCodes.find((x) => x.id === p[0]);
+      if (!c || c.status !== 'unused') return 0;
+      c.status = 'disabled';
+      return 1;
+    }
+    if (sql.includes('/*redeem-order-insert*/')) {
+      ord.push({
+        id: p[0], product_id: p[1], email: p[2], contact: p[3], payment_method: p[4],
+        amount_twd: p[5], fee_twd: p[6], total_twd: p[7], status: p[8],
+        merchant_order_no: p[9], delivery_token_hash: null,
+        payment_proof_enc: null, payment_proof_iv: null, proof_submitted_at: null,
+        created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
+        user_uid: p[13], subtotal_twd: p[14], member_discount_twd: p[15],
+        coupon_discount_twd: p[16], coupon_code: p[17], udid: p[18] ?? null,
+        sign_tool: p[19] ?? null, redeem_code_id: p[20],
+        proof_submit_count: 0, proof_upload_count: 0, tx_id: null,
+      });
+      return 1;
+    }
 
     // --- v14 security counters ---
     if (sql.includes('/*v14-probe')) {
@@ -654,8 +729,11 @@ class FakeD1 {
     if (sql.includes('FROM orders WHERE id = ?')) {
       return ord.find((o) => o.id === p[0]) || null;
     }
-    if (sql.includes('FROM orders ORDER BY created_at DESC')) {
-      return [...ord].sort((a, b) => b.created_at - a.created_at).slice(0, p[0]);
+    if (sql.includes('FROM orders ORDER BY created_at DESC')
+        || sql.includes('FROM orders o LEFT JOIN redemption_codes')) {
+      return [...ord].sort((a, b) => b.created_at - a.created_at).slice(0, p[0])
+        .map((o) => ({ ...o,
+          redeem_note: this.redemptionCodes.find((c) => c.id === o.redeem_code_id)?.note ?? null }));
     }
     if (sql.includes("UPDATE orders SET status = 'expired'")) {
       let n = 0;
@@ -3345,4 +3423,146 @@ test('usdt proof: missing from address blocked; invalid format blocked', async (
     assert.equal(good.res.status, 200, JSON.stringify(good.data));
     assert.equal(good.data.usdtVerified, 'verified');
   } finally { trongridMock = null; }
+});
+
+
+// ------------------------------------------------- v2026.12.16-1 兌換碼
+async function genCodes(env, body) {
+  const r = await adminReq11(env, '/api/admin/redemption-codes',
+    { method: 'POST', body });
+  assert.equal(r.res.status, 201, JSON.stringify(r.data));
+  return r.data.codes;
+}
+test('redeem: generate codes (hash only in DB) + preview + stock auto-delivery', async () => {
+  const env = makeEnv();
+  await addInventory(env, 'cpm2-500', { account: 'redeem-acct', password: 'redeem-pass' });
+  const codes = await genCodes(env, { productId: 'cpm2-500', qty: 2, note: 'FB 王小明' });
+  assert.equal(codes.length, 2);
+  for (const c of codes) assert.match(c, /^RM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  assert.equal(normalizeRedemptionCode(codes[0].toLowerCase().replaceAll('-', ' ')), codes[0]);
+  assert.ok(!JSON.stringify(env.DB.redemptionCodes).includes(codes[0].slice(3)),
+    'DB 不存明碼');
+  const list = await adminReq11(env, '/api/admin/redemption-codes');
+  assert.equal(list.data.codes.length, 2);
+  assert.equal(list.data.codes[0].status, 'unused');
+  assert.equal(list.data.codes[0].note, 'FB 王小明');
+  assert.ok(!('code' in list.data.codes[0]) && !('code_hash' in list.data.codes[0]));
+  const preview = await userReq(env, '/api/redeem/preview', { body: { code: codes[0] } });
+  assert.equal(preview.res.status, 200, JSON.stringify(preview.data));
+  assert.equal(preview.data.productId, 'cpm2-500');
+  assert.equal(env.DB.redemptionCodes[0].status, 'unused', '預覽不核銷');
+  const r = await userReq(env, '/api/redeem', { body: { code: codes[0] } });
+  assert.equal(r.res.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.order.paymentMethod, 'redeem');
+  assert.equal(r.data.order.totalTwd, 0);
+  assert.equal(r.data.order.status, 'delivered');
+  assert.equal(env.DB.orders[0].redeem_code_id, env.DB.redemptionCodes[0].id);
+  const mine = await userReq(env, '/api/my/orders', { method: 'GET' });
+  assert.equal(mine.data.orders[0].status, 'delivered');
+  assert.ok(mine.data.orders[0].items[0].deliveryToken, '我的訂單有交付連結');
+  const admin = await adminReq11(env, '/api/admin/orders');
+  assert.equal(admin.data.orders[0].redeem_note, 'FB 王小明');
+});
+test('redeem: duplicate redeem blocked, disabled/expired Chinese errors', async () => {
+  const env = makeEnv();
+  await addInventory(env, 'cpm2-500', { account: 'a1', password: 'p1' });
+  await addInventory(env, 'cpm2-500', { account: 'a2', password: 'p2' });
+  const [code] = await genCodes(env, { productId: 'cpm2-500', qty: 1 });
+  const first = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(first.res.status, 201);
+  const again = await userReq(env, '/api/redeem',
+    { body: { code }, uid: 'uid-other', email: 'other@example.test' });
+  assert.equal(again.res.status, 409);
+  assert.equal(again.data.error, 'redeem_code_used');
+  assert.ok(/[一-鿿]/.test(again.data.message));
+  assert.equal(env.DB.orders.length, 1, '重複兌換不建單');
+  // 停用
+  const [code2] = await genCodes(env, { productId: 'cpm2-500', qty: 1 });
+  const id2 = env.DB.redemptionCodes[1].id;
+  const dis = await adminReq11(env, `/api/admin/redemption-codes/${id2}/disable`,
+    { method: 'POST' });
+  assert.equal(dis.res.status, 200);
+  const r2 = await userReq(env, '/api/redeem', { body: { code: code2 } });
+  assert.equal(r2.res.status, 409);
+  assert.equal(r2.data.error, 'redeem_code_disabled');
+  // 已用碼不可停用
+  const disUsed = await adminReq11(env,
+    `/api/admin/redemption-codes/${env.DB.redemptionCodes[0].id}/disable`,
+    { method: 'POST' });
+  assert.equal(disUsed.res.status, 409);
+  // 過期
+  const [code3] = await genCodes(env,
+    { productId: 'cpm2-500', qty: 1, expiresAt: NOW + 1000 });
+  const r3 = await userReq(env, '/api/redeem', { body: { code: code3 } }, NOW + 2000);
+  assert.equal(r3.res.status, 409);
+  assert.equal(r3.data.error, 'redeem_code_expired');
+});
+test('redeem: guessing rate limit after 10 failures/hour', async () => {
+  const env = makeEnv();
+  for (let i = 0; i < 10; i++) {
+    const r = await userReq(env, '/api/redeem',
+      { body: { code: generateRedemptionCode() } });
+    assert.equal(r.res.status, 404, JSON.stringify(r.data));
+  }
+  const blocked = await userReq(env, '/api/redeem',
+    { body: { code: generateRedemptionCode() } });
+  assert.equal(blocked.res.status, 429);
+  assert.equal(blocked.data.error, 'redeem_rate_limited');
+  // 別的帳號不受影響
+  const other = await userReq(env, '/api/redeem/preview',
+    { body: { code: 'bad' }, uid: 'uid-other', email: 'other@example.test' });
+  assert.equal(other.res.status, 400);
+});
+test('redeem: out of stock does not consume code', async () => {
+  const env = makeEnv(); // 無庫存
+  const [code] = await genCodes(env, { productId: 'cpm2-300', qty: 1 });
+  const r = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(r.res.status, 409);
+  assert.equal(r.data.error, 'out_of_stock');
+  assert.equal(env.DB.redemptionCodes[0].status, 'unused', '碼保留');
+  assert.equal(env.DB.orders.length, 0);
+  await addInventory(env, 'cpm2-300', { account: 'late', password: 'p' });
+  const ok = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.status, 'delivered');
+});
+test('redeem: cert requires UDID + sign tool, then procuring queue', async () => {
+  const env = makeEnv();
+  const [code] = await genCodes(env, { productId: 'cert-iphone-35', qty: 1, note: '證書客人' });
+  const preview = await userReq(env, '/api/redeem/preview', { body: { code } });
+  assert.equal(preview.data.isCert, true);
+  const noUdid = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(noUdid.res.status, 400);
+  assert.equal(noUdid.data.error, 'invalid_udid');
+  assert.equal(env.DB.redemptionCodes[0].status, 'unused');
+  const noTool = await userReq(env, '/api/redeem',
+    { body: { code, udid: '00008110-001A2B3C4D5E6F70' } });
+  assert.equal(noTool.res.status, 400);
+  assert.equal(noTool.data.error, 'invalid_sign_tool');
+  const ok = await userReq(env, '/api/redeem', { body: {
+    code, udid: '00008110-001a2b3c4d5e6f70', signTool: 'files-only' } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.status, 'procuring');
+  assert.equal(ok.data.order.udid, '00008110-001A2B3C4D5E6F70');
+  assert.equal(env.DB.orderItems[0].status, 'procuring', '進客服處理佇列');
+});
+test('redeem: disney goes to procuring; unverified email + blacklist blocked', async () => {
+  const env = makeEnv();
+  const [code] = await genCodes(env, { productId: 'disney-30', qty: 1 });
+  const token = await mintToken({ sub: 'uid-unverified',
+    email: 'unv@example.test', email_verified: false,
+    iat: Math.floor(NOW / 1000) - 60, exp: Math.floor(NOW / 1000) + 3600 });
+  const unv = await handleRequest(req('/api/redeem', { method: 'POST',
+    headers: { authorization: `Bearer ${token}` }, body: { code } }), env, NOW);
+  assert.equal(unv.status, 403);
+  assert.equal(env.DB.redemptionCodes[0].status, 'unused');
+  env.DB.blacklist.push({ id: 'bl1', email: 'buyer@example.test',
+    user_uid: null, reason: 'test', created_at: NOW });
+  const blocked = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(blocked.res.status, 403);
+  assert.equal(blocked.data.error, 'blacklisted');
+  env.DB.blacklist.length = 0;
+  const ok = await userReq(env, '/api/redeem', { body: { code } });
+  assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.order.status, 'procuring');
 });
