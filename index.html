@@ -372,6 +372,7 @@ footer a{color:var(--text)}
       <a href="#faq" class="hide-sm">常見問題</a>
       <a href="#/order-status">訂單查詢</a>
       <a href="#/my-orders">我的訂單</a>
+      <a href="#/redeem">兌換</a>
       <a href="#/cart" id="nav-cart">購物車<span id="cart-badge">0</span></a>
       <a href="#/contact" class="hide-sm">聯絡我們</a>
       <a href="#/admin" id="nav-admin" style="display:none">後台</a>
@@ -961,6 +962,7 @@ footer a{color:var(--text)}
   <section><div class="wrap">
     <div class="panel wide">
       <h2>我的訂單</h2>
+        <p class="sub">有私下付款拿到的兌換碼？<a href="#/redeem">前往兌換 🎟️</a></p>
       <p class="sub" id="my-orders-sub">登入後可查看你的訂單歷史、狀態與交付連結。</p>
       <div id="member-card"></div>
       <div class="msg" id="my-orders-msg" role="alert"></div>
@@ -968,6 +970,40 @@ footer a{color:var(--text)}
     </div>
   </div></section>
 </main>
+
+  <!-- ============ 兌換碼 ============ -->
+  <main id="view-redeem" class="view">
+    <div class="wrap" style="max-width:640px">
+      <div class="panel">
+        <h2>🎟️ 兌換碼兌換</h2>
+        <p class="sub">已私下付款、拿到兌換碼的客人，請在這裡輸入兌換碼領取商品。兌換成功後會建立一筆訂單，現貨商品自動交付，Disney+／證書由客服處理後通知；之後都可以在「我的訂單」查看。</p>
+        <div class="field"><label for="redeem-code">兌換碼</label>
+          <input id="redeem-code" type="text" placeholder="RM-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;letter-spacing:1px"></div>
+        <div class="msg" id="redeem-msg"></div>
+        <button class="btn block" id="redeem-preview-btn" type="button">查看兌換商品</button>
+        <div id="redeem-product" style="display:none;margin-top:16px">
+          <div class="pay-box" style="margin-top:0">
+            <p style="margin:0">兌換商品：<b id="redeem-product-name"></b></p>
+            <p class="sub" id="redeem-product-hint" style="margin:6px 0 0"></p>
+          </div>
+          <div id="redeem-udid-wrap" style="display:none;margin-top:14px">
+            <div class="field"><label for="redeem-udid">裝置 UDID（證書綁定用，填錯生成後不退）</label>
+              <input id="redeem-udid" type="text" placeholder="例：00008110-001A2B3C4D5E6F70" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+            <button class="btn ghost block" id="redeem-get-udid-btn" type="button">📱 自動取得 UDID（Safari 開啟，安裝描述檔自動填入）</button>
+            <div class="field" style="margin-top:14px"><label>簽名工具（客服依你選的工具交付）</label>
+              <label class="check" style="display:block;margin:6px 0"><input type="radio" name="redeem-sign-tool" value="rm-sign" checked> RM 簽（客服提供安裝連結，證書自動匯入）</label>
+              <label class="check" style="display:block;margin:6px 0"><input type="radio" name="redeem-sign-tool" value="quanneng"> 全能簽（客服提供安裝連結）</label>
+              <label class="check" style="display:block;margin:6px 0"><input type="radio" name="redeem-sign-tool" value="wanneng"> 萬能簽（客服提供安裝連結）</label>
+              <label class="check" style="display:block;margin:6px 0"><input type="radio" name="redeem-sign-tool" value="gbox"> GBox（客服提供證書檔案）</label>
+              <label class="check" style="display:block;margin:6px 0"><input type="radio" name="redeem-sign-tool" value="files-only"> 只要證書檔案（p12＋描述檔）</label>
+            </div>
+          </div>
+          <button class="btn block" id="redeem-submit-btn" type="button" style="margin-top:16px">確認兌換</button>
+        </div>
+        <p class="sub" style="margin-top:14px">兌換碼只能使用一次，請勿分享給他人。還沒有兌換碼？請先<a href="#/home">選購商品</a>或<a href="#/contact">聯絡客服</a>。</p>
+      </div>
+    </div>
+  </main>
 
 <main id="view-admin" class="view">
   <section><div class="wrap">
@@ -990,6 +1026,7 @@ footer a{color:var(--text)}
         <button type="button" data-admin-tab="import">匯入</button>
         <button type="button" data-admin-tab="products">商品</button>
         <button type="button" data-admin-tab="coupons">優惠碼</button>
+        <button type="button" data-admin-tab="redemption">兌換碼</button>
         <button type="button" data-admin-tab="blacklist">黑名單</button>
         <button type="button" data-admin-tab="settings">設定</button>
       </div>
@@ -1105,6 +1142,32 @@ footer a{color:var(--text)}
           </form>
         </div>
       </div>
+
+      <div id="admin-panel-redemption" class="admin-panel">
+        <div class="panel">
+          <h3>🎟️ 產生兌換碼</h3>
+          <p class="sub">客人私下付款後，產生兌換碼給他到商店「兌換」頁領取商品（現貨自動發號、Disney+／證書進客服處理）。<b>明碼只在產生當下顯示一次</b>，系統只存加密 hash，清單看不到明碼；遺失只能停用舊碼重新產生。</p>
+          <div class="field"><label for="redeem-gen-product">兌換商品</label>
+            <select id="redeem-gen-product"></select></div>
+          <div class="field"><label for="redeem-gen-qty">數量（1–100）</label>
+            <input id="redeem-gen-qty" type="number" min="1" max="100" step="1" value="1"></div>
+          <div class="field"><label for="redeem-gen-note">備註（給誰，選填）</label>
+            <input id="redeem-gen-note" type="text" maxlength="200" placeholder="例：FB 王小明，已匯款"></div>
+          <div class="field"><label for="redeem-gen-expires">有效期限（選填，不填不過期）</label>
+            <input id="redeem-gen-expires" type="datetime-local"></div>
+          <div class="msg" id="admin-redeem-msg"></div>
+          <button class="btn" id="admin-redeem-gen-btn" type="button">產生兌換碼</button>
+          <div id="admin-redeem-generated" style="display:none;margin-top:14px">
+            <p class="sub"><b>⚠️ 明碼只顯示這一次，請立刻複製傳給客人。</b></p>
+            <div id="admin-redeem-generated-list"></div>
+            <button class="btn ghost small" id="admin-redeem-copy-all-btn" type="button">複製全部</button>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <h3>兌換碼清單</h3>
+          <div id="admin-redeem-list"><p class="sub">載入中…</p></div>
+        </div>
+      </div>
       <div id="admin-panel-blacklist" class="admin-panel">
         <h3 style="margin:0 0 6px">黑名單</h3>
         <p class="sub">黑名單內的 Email（不分大小寫）或帳號將無法下單，結帳時會顯示「此帳號已被限制下單」。也可以在訂單卡按「封鎖此客人」直接加入。</p>
@@ -1215,7 +1278,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.15-1</div>
+    <div class="version">v2026.12.16-1</div>
   </div>
 </footer>
 
@@ -2151,7 +2214,7 @@ setDemoMode(true, '目前連不上商店伺服器，已切換為示範預覽。'
 }
 
 /* ---------------- 路由 ---------------- */
-const VIEWS = ['home', 'cart', 'checkout', 'order-status', 'delivery', 'warranty', 'refund', 'terms', 'privacy', 'contact', 'admin', 'login', 'my-orders'];
+const VIEWS = ['home', 'cart', 'checkout', 'order-status', 'delivery', 'warranty', 'refund', 'terms', 'privacy', 'contact', 'admin', 'login', 'my-orders', 'redeem'];
 function route() {
 const hash = location.hash || '#/';
 const path = hash.replace(/^#\/?/, '').split('?')[0];
@@ -2163,6 +2226,7 @@ if (view === 'checkout') renderCheckout();
 if (view === 'delivery') loadDelivery();
 if (view === 'order-status') prefillStatus();
 if (view === 'my-orders') loadMyOrders();
+if (view === 'redeem') initRedeemView();
 if (view === 'login') updateAuthUI();
 if (view === 'admin') { updateAuthUI(); if (isAdminUser) loadAdminAll(); }
 if (view!== 'home') window.scrollTo({ top: 0});
@@ -2210,7 +2274,8 @@ return el ? el.value : 'bank';
 }
 function paymentMethodLabel(method) {
 return method === 'usdt' ? 'USDT (TRC20)'
-: method === 'apple' ? 'Apple 點數' : '銀行匯款';
+: method === 'apple' ? 'Apple 點數'
+: method === 'redeem' ? '兌換碼' : '銀行匯款';
 }
 // Minimal QR encoder: byte mode, version 4, EC level M (62-byte capacity),
 // mask chosen by penalty evaluation. Enough for a TRC20 address (34 chars).
@@ -3313,15 +3378,16 @@ await loadAdminAll();
 }
 async function loadAdminAll() {
 await Promise.all([loadAdminStats(), loadAdminOrders(), loadAdminInventory(),
-loadAdminProducts(), loadAdminCoupons(), loadAdminSettings(), loadAdminBlacklist()]);
+loadAdminProducts(), loadAdminCoupons(), loadAdminSettings(), loadAdminBlacklist(), loadAdminRedemption()]);
 }
 function switchAdminTab(name) {
 $$('[data-admin-tab]').forEach((b) => b.classList.toggle('on', b.dataset.adminTab === name));
-['overview', 'orders', 'inventory', 'import', 'products', 'coupons', 'blacklist', 'settings'].forEach((t) =>
+['overview', 'orders', 'inventory', 'import', 'products', 'coupons', 'redemption', 'blacklist', 'settings'].forEach((t) =>
 $('#admin-panel-' + t).classList.toggle('on', t === name));
 if (name === 'products') loadAdminProducts();
 if (name === 'coupons') loadAdminCoupons();
 if (name === 'blacklist') loadAdminBlacklist();
+if (name === 'redemption') loadAdminRedemption();
 if (name === 'settings') loadAdminSettings();
 }
 const INV_STATUS_TEXT = { available: '可用', reserved: '保留中', delivered: '已售出', disabled: '已停用' };
@@ -3740,6 +3806,8 @@ return '<div class="admin-order">'
 + '<div class="meta"><b>' + escHtml(itemsTitle) + '</b>'
 + '｜' + nt(o.total_twd ?? o.totalTwd) + '｜' + paymentMethodLabel(o.payment_method)
 + '<br>Email：' + escHtml(o.email)
++ (o.payment_method === 'redeem' ? '<br>🎟️ 兌換碼訂單'
++ (o.redeem_note ? '（備註：' + escHtml(o.redeem_note) + '）' : '') : '')
 + (o.payment_method === 'usdt' ? '<br>應付 USDT：<b>'
 + Number(o.usdt_amount ?? o.usdtAmount ?? 0).toFixed(2)
 + ' USDT</b>（匯率 1 USDT = NT$' + escHtml(o.usdt_rate ?? o.usdtRate ?? '') + '）' : '')
@@ -4771,7 +4839,222 @@ if (ev.key === 'Enter') { ev.preventDefault(); applyCoupon(); }
 });
 $('#admin-product-add').addEventListener('submit', submitAdminProductAdd);
 $('#admin-blacklist-add').addEventListener('submit', submitAdminBlacklistAdd);
+
+// ------------------------------------------------- 兌換碼（顧客）
+let redeemPreview = null;
+function currentRedeemSignTool() {
+  return document.querySelector('input[name="redeem-sign-tool"]:checked')?.value || '';
+}
+function redeemErrorText(data, fallback) {
+  return (data && data.message) || fallback;
+}
+async function redeemApi(path, body) {
+  if (demoMode) throw new Error('示範模式無法兌換，請至正式商店操作。');
+  if (!currentUser) {
+    location.hash = '#/login?next=redeem';
+    throw new Error('請先登入後再兌換（兌換商品會歸到你的帳號）。');
+  }
+  const token = await getIdToken();
+  const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(redeemErrorText(data, '兌換失敗，請稍後再試。'));
+  return data;
+}
+async function previewRedeem() {
+  const code = $('#redeem-code').value.trim();
+  showMsg('#redeem-msg', '', '');
+  if (!code) { showMsg('#redeem-msg', '請輸入兌換碼。', 'err'); return; }
+  const btn = $('#redeem-preview-btn');
+  btn.disabled = true;
+  try {
+    const data = await redeemApi('/api/redeem/preview', { code });
+    redeemPreview = data;
+    $('#redeem-product-name').textContent =
+      data.productName + (data.variantLabel ? '・' + data.variantLabel : '');
+    $('#redeem-product-hint').textContent = data.isCert
+      ? '證書兌換需填寫這台裝置的 UDID 並選擇簽名工具，兌換後由客服處理交付。'
+      : (data.fulfillment === 'made_to_order'
+        ? '兌換後由客服處理交付，請稍候客服通知。'
+        : '兌換成功後立即自動交付，可在「我的訂單」查看。');
+    $('#redeem-udid-wrap').style.display = data.isCert ? '' : 'none';
+    $('#redeem-product').style.display = '';
+    showMsg('#redeem-msg', '兌換碼有效，請確認商品後按「確認兌換」。', 'ok');
+  } catch (err) {
+    redeemPreview = null;
+    $('#redeem-product').style.display = 'none';
+    showMsg('#redeem-msg', err.message, 'err');
+  } finally { btn.disabled = false; }
+}
+async function submitRedeem() {
+  const code = $('#redeem-code').value.trim();
+  if (!redeemPreview) { await previewRedeem(); if (!redeemPreview) return; }
+  const body = { code };
+  if (redeemPreview.isCert) {
+    const udid = normalizeUdid($('#redeem-udid').value);
+    if (!udid) {
+      showMsg('#redeem-msg', '請填寫正確的 UDID（格式如 00008110-001A2B3C4D5E6F70），或按「自動取得 UDID」。', 'err');
+      return;
+    }
+    body.udid = udid;
+    body.signTool = currentRedeemSignTool();
+    if (!body.signTool) { showMsg('#redeem-msg', '請選擇簽名工具。', 'err'); return; }
+  }
+  const btn = $('#redeem-submit-btn');
+  btn.disabled = true;
+  try {
+    const data = await redeemApi('/api/redeem', body);
+    redeemPreview = null;
+    $('#redeem-code').value = '';
+    $('#redeem-product').style.display = 'none';
+    showMsg('#redeem-msg', data.delivered
+      ? '🎉 兌換成功！商品已交付，正在前往「我的訂單」…'
+      : '🎉 兌換成功！客服處理中，交付後會通知你，正在前往「我的訂單」…', 'ok');
+    setTimeout(() => { location.hash = '#/my-orders'; }, 900);
+  } catch (err) {
+    showMsg('#redeem-msg', err.message, 'err');
+  } finally { btn.disabled = false; }
+}
+function goGetRedeemUdid() {
+  try {
+    localStorage.setItem('rm-redeem-udid-return', JSON.stringify({
+      code: $('#redeem-code').value,
+      signTool: currentRedeemSignTool(),
+    }));
+  } catch { /* ignore */ }
+  const returnUrl = location.origin + location.pathname + '#/redeem';
+  location.href = UDID_SITE + '?return=' + encodeURIComponent(returnUrl);
+}
+let redeemInited = false;
+function initRedeemView() {
+  if (!redeemInited) {
+    redeemInited = true;
+    $('#redeem-preview-btn').addEventListener('click', previewRedeem);
+    $('#redeem-submit-btn').addEventListener('click', submitRedeem);
+    $('#redeem-get-udid-btn').addEventListener('click', goGetRedeemUdid);
+    $('#redeem-code').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') previewRedeem();
+    });
+  }
+  // UDID 網站跳回：#/redeem?udid=XXXX，還原兌換碼與簽名工具後自動預覽
+  const params = new URLSearchParams((location.hash.split('?')[1] || ''));
+  const udid = params.get('udid');
+  if (udid) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('rm-redeem-udid-return') || '{}'); } catch { saved = {}; }
+    try { localStorage.removeItem('rm-redeem-udid-return'); } catch { /* ignore */ }
+    if (saved.code) $('#redeem-code').value = saved.code;
+    if (saved.signTool) {
+      const radio = document.querySelector(
+        'input[name="redeem-sign-tool"][value="' + saved.signTool + '"]');
+      if (radio) radio.checked = true;
+    }
+    $('#redeem-udid').value = udid;
+    history.replaceState(null, '', location.pathname + location.search + '#/redeem');
+    if ($('#redeem-code').value.trim()) {
+      previewRedeem().then(() => { $('#redeem-udid').value = udid; });
+    }
+  }
+}
+
+// ------------------------------------------------- 兌換碼（後台）
+const fmtTime = (ts) => ts ? new Date(ts).toLocaleString('zh-TW') : '';
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+}
+const REDEEM_STATUS_TEXT = { unused: '未使用', used: '已使用', disabled: '已停用' };
+let lastGeneratedCodes = [];
+function syncRedeemProductOptions(products) {
+  const select = $('#redeem-gen-product');
+  if (!select) return;
+  const list = (products && products.length ? products
+    : Object.entries(PRODUCTS).map(([id, prod]) => ({ id, ...prod })))
+    .filter((prod) => prod.active !== false && prod.active !== 0);
+  const current = select.value;
+  select.innerHTML = list.map((prod) => '<option value="' + escHtml(prod.id) + '">'
+    + escHtml(prod.name) + '・' + escHtml(prod.variantLabel || prod.variant || '')
+    + '</option>').join('');
+  if (current) select.value = current;
+}
+async function loadAdminRedemption() {
+  syncRedeemProductOptions();
+  const box = $('#admin-redeem-list');
+  if (!box) return;
+  if (demoMode) { box.innerHTML = '<p class="sub">示範模式不顯示兌換碼。</p>'; return; }
+  try {
+    const { res, data } = await adminFetch('/api/admin/redemption-codes');
+    if (!res.ok) throw new Error(data.message || '兌換碼載入失敗，請確認管理員登入。');
+    const codes = data.codes || [];
+    box.innerHTML = codes.length ? codes.map((c) =>
+      '<div class="admin-order"><div class="row"><span class="oid">'
+      + escHtml(c.productName) + '・' + escHtml(c.variantLabel) + '</span>'
+      + '<span class="pill">' + escHtml(REDEEM_STATUS_TEXT[c.status] || c.status) + '</span></div>'
+      + '<div class="meta">'
+      + (c.note ? '備註：' + escHtml(c.note) + '<br>' : '')
+      + '建立：' + fmtTime(c.createdAt)
+      + (c.expiresAt ? '｜到期：' + fmtTime(c.expiresAt) : '｜不過期')
+      + (c.status === 'used'
+        ? '<br>兌換：' + escHtml(c.usedByEmail || '') + '｜' + fmtTime(c.usedAt) : '')
+      + '</div>'
+      + (c.status === 'unused'
+        ? '<div class="admin-actions"><button class="btn small danger" type="button" data-redeem-disable="'
+          + escHtml(c.id) + '">停用</button></div>' : '')
+      + '</div>').join('')
+      : '<p class="sub">尚無兌換碼，用上方表單產生。</p>';
+    $$('[data-redeem-disable]').forEach((btn) =>
+      btn.addEventListener('click', () => disableRedeemCode(btn.dataset.redeemDisable)));
+  } catch (err) {
+    box.innerHTML = '<p class="sub">載入失敗：' + escHtml(err.message) + '</p>';
+  }
+}
+async function generateRedeemCodes() {
+  if (demoMode) { showMsg('#admin-redeem-msg', '示範模式無法產生兌換碼。', 'err'); return; }
+  const productId = $('#redeem-gen-product').value;
+  const qty = Math.floor(Number($('#redeem-gen-qty').value || 1));
+  const note = $('#redeem-gen-note').value.trim();
+  const expiresRaw = $('#redeem-gen-expires').value;
+  const body = { productId, qty, note };
+  if (expiresRaw) body.expiresAt = new Date(expiresRaw).getTime();
+  const btn = $('#admin-redeem-gen-btn');
+  btn.disabled = true;
+  try {
+    const { res, data } = await adminFetch('/api/admin/redemption-codes',
+      { method: 'POST', body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(data.message || '兌換碼產生失敗。');
+    lastGeneratedCodes = data.codes || [];
+    $('#admin-redeem-generated-list').innerHTML = lastGeneratedCodes.map((code) =>
+      '<p style="margin:6px 0"><b style="letter-spacing:1px">' + escHtml(code) + '</b> '
+      + '<button class="btn small ghost" type="button" data-redeem-copy="'
+      + escHtml(code) + '">複製</button></p>').join('');
+    $('#admin-redeem-generated').style.display = '';
+    $$('[data-redeem-copy]').forEach((copyBtn) =>
+      copyBtn.addEventListener('click', () => copyText(copyBtn.dataset.redeemCopy)));
+    showMsg('#admin-redeem-msg',
+      '已產生 ' + lastGeneratedCodes.length + ' 組兌換碼，明碼只顯示這一次，請立刻複製。', 'ok');
+    await loadAdminRedemption();
+  } catch (err) {
+    showMsg('#admin-redeem-msg', err.message, 'err');
+  } finally { btn.disabled = false; }
+}
+async function disableRedeemCode(id) {
+  if (!confirm('停用後此兌換碼將無法兌換，確定停用？')) return;
+  try {
+    const { res, data } = await adminFetch('/api/admin/redemption-codes/' + encodeURIComponent(id) + '/disable',
+      { method: 'POST' });
+    if (!res.ok) throw new Error(data.message || '停用失敗。');
+    showMsg('#admin-redeem-msg', '兌換碼已停用。', 'ok');
+    await loadAdminRedemption();
+  } catch (err) {
+    showMsg('#admin-redeem-msg', err.message, 'err');
+  }
+}
+
 $('#admin-coupon-add').addEventListener('submit', submitAdminCouponAdd);
+$('#admin-redeem-gen-btn')?.addEventListener('click', generateRedeemCodes);
+$('#admin-redeem-copy-all-btn')?.addEventListener('click', () => copyText(lastGeneratedCodes.join('\n')));
 $('#admin-settings-form').addEventListener('submit', submitAdminSettings);
 const testNotifyBtn = $('#admin-test-notify');
 if (testNotifyBtn) testNotifyBtn.addEventListener('click', async () => {
