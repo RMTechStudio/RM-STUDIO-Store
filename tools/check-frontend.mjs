@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.16-1',
+  'v2026.12.16-2',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -249,6 +249,14 @@ check('admin redemption tab + generate/list/disable + plaintext-once warning',
 check('redeem payment label + admin order note',
   html.includes("method === 'redeem' ? '兌換碼'")
   && html.includes('🎟️ 兌換碼訂單') && html.includes('redeem_note'));
+
+
+check('redeem product select never empty (static options + sync on tab/products load)',
+  html.includes('<select id="redeem-gen-product"><option value="cpm2-300">')
+  && html.includes('value="cert-ipad-330"')
+  && html.includes('syncRedeemProductOptions(data.products || [])')
+  && html.includes("if (name === 'redemption') { syncRedeemProductOptions(); loadAdminRedemption(); }")
+  && html.includes('adminProductsCache'));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
