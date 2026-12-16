@@ -1278,7 +1278,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.16-3</div>
+    <div class="version">v2026.12.16-4</div>
   </div>
 </footer>
 
@@ -1875,7 +1875,7 @@ showMsg('#auth-msg', '註冊成功，驗證信已寄出，請至信箱點擊驗�
 await firebase.auth().signInWithEmailAndPassword(email, password);
 showMsg('#auth-msg', '登入成功。', 'ok');
 }
-location.hash = '#/my-orders'; route();
+location.hash = (location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'); route();
 } catch (err) {
 showMsg('#auth-msg', authErrorText(err), 'err');
 } finally { btn.disabled = false; }
@@ -1891,7 +1891,7 @@ return;
 }
 try {
 await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
-location.hash = '#/my-orders'; route();
+location.hash = (location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'); route();
 } catch (err) {
 if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment' || err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
 /* 不用 signInWithRedirect：authDomain 與商店不同網域，Safari/內建瀏覽器
@@ -4735,6 +4735,7 @@ location.href = UDID_SITE + '?return=' + encodeURIComponent(back);
 // 再把 UDID 從網址列移除，避免留在瀏覽紀錄。
 function restoreCheckoutFromUdid() {
 const hash = location.hash || '';
+if (!hash.startsWith('#/checkout')) return false; // #/redeem?udid= 由兌換頁自己處理，勿搶
 const q = hash.split('?')[1] || '';
 const udid = normalizeUdid(new URLSearchParams(q).get('udid') || '');
 if (!udid) return false;
@@ -4844,6 +4845,22 @@ $('#admin-blacklist-add').addEventListener('submit', submitAdminBlacklistAdd);
 
 // ------------------------------------------------- 兌換碼（顧客）
 let redeemPreview = null;
+let redeemPreviewCode = '';
+function waitForAuthUser() {
+  if (currentUser || !authReady()) return Promise.resolve(currentUser);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(currentUser); } };
+    try {
+      const unsub = firebase.auth().onAuthStateChanged((user) => {
+        if (user) currentUser = user;
+        try { unsub(); } catch { /* ignore */ }
+        finish();
+      });
+    } catch { finish(); return; }
+    setTimeout(finish, 3000);
+  });
+}
 function currentRedeemSignTool() {
   return document.querySelector('input[name="redeem-sign-tool"]:checked')?.value || '';
 }
@@ -4852,6 +4869,7 @@ function redeemErrorText(data, fallback) {
 }
 async function redeemApi(path, body) {
   if (demoMode) throw new Error('示範模式無法兌換，請至正式商店操作。');
+  if (!currentUser) await waitForAuthUser(); // 全頁載入時等 Firebase 還原登入，勿誤踢去登入頁
   if (!currentUser) {
     location.hash = '#/login?next=redeem';
     throw new Error('請先登入後再兌換（兌換商品會歸到你的帳號）。');
@@ -4880,6 +4898,7 @@ async function previewRedeem() {
   try {
     const data = await redeemApi('/api/redeem/preview', { code });
     redeemPreview = data;
+    redeemPreviewCode = code;
     $('#redeem-product-name').textContent =
       data.productName + (data.variantLabel ? '・' + data.variantLabel : '');
     $('#redeem-product-hint').textContent = data.isCert
@@ -4892,6 +4911,7 @@ async function previewRedeem() {
     showMsg('#redeem-msg', '兌換碼有效，請確認商品後按「確認兌換」。', 'ok');
   } catch (err) {
     redeemPreview = null;
+    redeemPreviewCode = '';
     $('#redeem-product').style.display = 'none';
     showMsg('#redeem-msg', (err && err.message) || '兌換碼查詢失敗，請稍後再試。', 'err');
     $('#redeem-msg').scrollIntoView({ block: 'center' });
@@ -4899,7 +4919,12 @@ async function previewRedeem() {
 }
 async function submitRedeem() {
   const code = $('#redeem-code').value.trim();
-  if (!redeemPreview) { await previewRedeem(); if (!redeemPreview) return; }
+  if (!redeemPreview || code !== redeemPreviewCode) {
+    await previewRedeem();
+    if (!redeemPreview) return;
+    showMsg('#redeem-msg', '兌換碼已變更，請確認下方商品無誤後再按一次「確認兌換」。', 'info');
+    return;
+  }
   const body = { code };
   if (redeemPreview.isCert) {
     const udid = normalizeUdid($('#redeem-udid').value);
@@ -4916,6 +4941,7 @@ async function submitRedeem() {
   try {
     const data = await redeemApi('/api/redeem', body);
     redeemPreview = null;
+    redeemPreviewCode = '';
     $('#redeem-code').value = '';
     $('#redeem-product').style.display = 'none';
     showMsg('#redeem-msg', data.delivered
@@ -4948,6 +4974,14 @@ function initRedeemView() {
     $('#redeem-code').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') previewRedeem();
     });
+    $('#redeem-code').addEventListener('input', () => {
+      if (redeemPreview && $('#redeem-code').value.trim() !== redeemPreviewCode) {
+        redeemPreview = null;
+        redeemPreviewCode = '';
+        $('#redeem-product').style.display = 'none';
+        showMsg('#redeem-msg', '兌換碼已變更，請重新按「查看兌換商品」確認。', 'info');
+      }
+    });
   }
   // UDID 網站跳回：#/redeem?udid=XXXX，還原兌換碼與簽名工具後自動預覽
   const params = new URLSearchParams((location.hash.split('?')[1] || ''));
@@ -4973,11 +5007,18 @@ function initRedeemView() {
 // ------------------------------------------------- 兌換碼（後台）
 const fmtTime = (ts) => ts ? new Date(ts).toLocaleString('zh-TW') : '';
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+  if (!text) { showMsg('#admin-redeem-msg', '目前沒有可複製的兌換碼，請先產生。', 'err'); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    showMsg('#admin-redeem-msg', '已複製到剪貼簿 ✓', 'ok');
+  } catch {
+    showMsg('#admin-redeem-msg', '複製失敗，請手動選取複製：' + text, 'err');
+  }
 }
 const REDEEM_STATUS_TEXT = { unused: '未使用', used: '已使用', disabled: '已停用' };
 let lastGeneratedCodes = [];
 let adminProductsCache = [];
+window.syncRedeemProductOptions = syncRedeemProductOptions;
 function syncRedeemProductOptions(products) {
   const select = $('#redeem-gen-product');
   if (!select) return;
@@ -4997,6 +5038,7 @@ function syncRedeemProductOptions(products) {
     select.value = current;
   }
 }
+window.loadAdminRedemption = loadAdminRedemption;
 async function loadAdminRedemption() {
   syncRedeemProductOptions();
   const box = $('#admin-redeem-list');
