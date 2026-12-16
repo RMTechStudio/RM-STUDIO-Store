@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.15-1',
+  'v2026.12.16-1',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -225,5 +225,30 @@ check('fulfill uploads pending selected files before delivering',
 check('cert checkout blocks apple only, allows bank/usdt (v8)',
   html.includes("if (paymentMethod === 'apple')")
   && !html.includes("if (paymentMethod !== 'bank')"));
+
+// v2026.12.16-1 兌換碼
+check('redeem nav + route + view registered',
+  html.includes('<a href="#/redeem">兌換</a>')
+  && html.includes("'my-orders', 'redeem'")
+  && html.includes('id="view-redeem"')
+  && html.includes("view === 'redeem') initRedeemView()"));
+check('redeem preview/submit endpoints + cert fields',
+  html.includes("'/api/redeem/preview'") && html.includes("'/api/redeem'")
+  && html.includes('id="redeem-udid"')
+  && JSON.stringify([...html.matchAll(/name="redeem-sign-tool" value="([^"]+)"/g)].map((m) => m[1]))
+    === JSON.stringify(['rm-sign', 'quanneng', 'wanneng', 'gbox', 'files-only']));
+check('redeem UDID auto-get returns to redeem page',
+  html.includes('rm-redeem-udid-return') && html.includes("'#/redeem'"));
+check('admin redemption tab + generate/list/disable + plaintext-once warning',
+  html.includes('data-admin-tab="redemption"')
+  && html.includes('id="admin-panel-redemption"')
+  && html.includes("'/api/admin/redemption-codes'")
+  && html.includes('/disable')
+  && html.includes('明碼只在產生當下顯示一次')
+  && html.includes('遺失只能停用舊碼重新產生'));
+check('redeem payment label + admin order note',
+  html.includes("method === 'redeem' ? '兌換碼'")
+  && html.includes('🎟️ 兌換碼訂單') && html.includes('redeem_note'));
+
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
