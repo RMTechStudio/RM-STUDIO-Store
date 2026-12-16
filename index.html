@@ -1278,7 +1278,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.16-2</div>
+    <div class="version">v2026.12.16-3</div>
   </div>
 </footer>
 
@@ -4857,11 +4857,15 @@ async function redeemApi(path, body) {
     throw new Error('請先登入後再兌換（兌換商品會歸到你的帳號）。');
   }
   const token = await getIdToken();
-  const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-    body: JSON.stringify(body),
-  });
+  if (!token) throw new Error('登入狀態已失效，請重新登入後再兌換。');
+  let res;
+  try {
+    res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    });
+  } catch { throw new Error('連不上商店伺服器，請檢查網路後再試一次。'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(redeemErrorText(data, '兌換失敗，請稍後再試。'));
   return data;
@@ -4872,6 +4876,7 @@ async function previewRedeem() {
   if (!code) { showMsg('#redeem-msg', '請輸入兌換碼。', 'err'); return; }
   const btn = $('#redeem-preview-btn');
   btn.disabled = true;
+  showMsg('#redeem-msg', '查詢兌換商品中…', 'info');
   try {
     const data = await redeemApi('/api/redeem/preview', { code });
     redeemPreview = data;
@@ -4888,7 +4893,8 @@ async function previewRedeem() {
   } catch (err) {
     redeemPreview = null;
     $('#redeem-product').style.display = 'none';
-    showMsg('#redeem-msg', err.message, 'err');
+    showMsg('#redeem-msg', (err && err.message) || '兌換碼查詢失敗，請稍後再試。', 'err');
+    $('#redeem-msg').scrollIntoView({ block: 'center' });
   } finally { btn.disabled = false; }
 }
 async function submitRedeem() {
@@ -4917,7 +4923,8 @@ async function submitRedeem() {
       : '🎉 兌換成功！客服處理中，交付後會通知你，正在前往「我的訂單」…', 'ok');
     setTimeout(() => { location.hash = '#/my-orders'; }, 900);
   } catch (err) {
-    showMsg('#redeem-msg', err.message, 'err');
+    showMsg('#redeem-msg', (err && err.message) || '兌換失敗，請稍後再試。', 'err');
+    $('#redeem-msg').scrollIntoView({ block: 'center' });
   } finally { btn.disabled = false; }
 }
 function goGetRedeemUdid() {
@@ -4931,6 +4938,7 @@ function goGetRedeemUdid() {
   location.href = UDID_SITE + '?return=' + encodeURIComponent(returnUrl);
 }
 let redeemInited = false;
+window.initRedeemView = initRedeemView;
 function initRedeemView() {
   if (!redeemInited) {
     redeemInited = true;
@@ -5064,6 +5072,7 @@ async function disableRedeemCode(id) {
 
 $('#admin-coupon-add').addEventListener('submit', submitAdminCouponAdd);
 syncRedeemProductOptions();
+initRedeemView();
 $('#admin-redeem-gen-btn')?.addEventListener('click', generateRedeemCodes);
 $('#admin-redeem-copy-all-btn')?.addEventListener('click', () => copyText(lastGeneratedCodes.join('\n')));
 $('#admin-settings-form').addEventListener('submit', submitAdminSettings);
