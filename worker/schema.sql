@@ -40,12 +40,41 @@ CREATE INDEX IF NOT EXISTS idx_inventory_product_status
 CREATE UNIQUE INDEX IF NOT EXISTS idx_inventory_product_account_hash
   ON inventory_items(product_id, account_hash) WHERE account_hash IS NOT NULL;
 
+-- 兌換碼（私下付款後給碼，商店兌換拿商品；migration-v19）。
+-- 只存 SHA-256 hash，明碼只在後台產生當下顯示一次，遺失只能停用重產。
+CREATE TABLE IF NOT EXISTS redemption_codes (
+  id            TEXT PRIMARY KEY,
+  code_hash     TEXT NOT NULL UNIQUE,
+  product_id    TEXT NOT NULL REFERENCES products(id),
+  note          TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'unused'
+                CHECK (status IN ('unused','used','disabled')),
+  expires_at    INTEGER,
+  created_at    INTEGER NOT NULL,
+  used_at       INTEGER,
+  used_by_uid   TEXT,
+  used_by_email TEXT,
+  order_id      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_redemption_codes_status ON redemption_codes(status);
+CREATE INDEX IF NOT EXISTS idx_redemption_codes_product ON redemption_codes(product_id);
+
+-- 兌換失敗紀錄（防猜碼限流）
+CREATE TABLE IF NOT EXISTS redemption_attempts (
+  id         TEXT PRIMARY KEY,
+  user_uid   TEXT NOT NULL,
+  email      TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_redemption_attempts_user
+  ON redemption_attempts(user_uid, created_at);
+
 CREATE TABLE IF NOT EXISTS orders (
   id                  TEXT PRIMARY KEY,
   product_id          TEXT NOT NULL REFERENCES products(id),
   email               TEXT NOT NULL,
   contact             TEXT NOT NULL DEFAULT '',
-  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','usdt','credit','atm','cvs')), -- bank/apple/usdt; credit/atm/cvs reserved for future gateway
+  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','usdt','redeem','credit','atm','cvs')), -- bank/apple/usdt/redeem（兌換碼）; credit/atm/cvs reserved for future gateway
   amount_twd          INTEGER NOT NULL,        -- product price
   fee_twd             INTEGER NOT NULL DEFAULT 0, -- future gateway fees; 0 for bank/apple
   total_twd           INTEGER NOT NULL,        -- amount charged at gateway
@@ -75,6 +104,7 @@ CREATE TABLE IF NOT EXISTS orders (
   usdt_verified       TEXT,                    -- verified/mismatch/unverified (migration-v18)
   usdt_chain_amount   REAL,                    -- on-chain USDT amount from TronGrid
   usdt_verify_note    TEXT,
+  redeem_code_id      TEXT REFERENCES redemption_codes(id), -- 兌換碼訂單來源 (migration-v19)
   expires_at          INTEGER NOT NULL         -- reservation / payment deadline, epoch ms
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
