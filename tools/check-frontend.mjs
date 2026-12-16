@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.16-2',
+  'v2026.12.16-3',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -257,6 +257,14 @@ check('redeem product select never empty (static options + sync on tab/products 
   && html.includes('syncRedeemProductOptions(data.products || [])')
   && html.includes("if (name === 'redemption') { syncRedeemProductOptions(); loadAdminRedemption(); }")
   && html.includes('adminProductsCache'));
+
+check('redeem preview never silent (global init + immediate bind + loading/error msg)',
+  html.includes('window.initRedeemView = initRedeemView')
+  && html.includes('initRedeemView();\n$(\'#admin-redeem-gen-btn\')')
+  && html.includes("showMsg('#redeem-msg', '查詢兌換商品中…', 'info')")
+  && html.includes("'兌換碼查詢失敗，請稍後再試。'")
+  && html.includes("'連不上商店伺服器，請檢查網路後再試一次。'")
+  && html.includes("$('#redeem-preview-btn').addEventListener('click', previewRedeem)"));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
