@@ -1148,7 +1148,7 @@ footer a{color:var(--text)}
           <h3>🎟️ 產生兌換碼</h3>
           <p class="sub">客人私下付款後，產生兌換碼給他到商店「兌換」頁領取商品（現貨自動發號、Disney+／證書進客服處理）。<b>明碼只在產生當下顯示一次</b>，系統只存加密 hash，清單看不到明碼；遺失只能停用舊碼重新產生。</p>
           <div class="field"><label for="redeem-gen-product">兌換商品</label>
-            <select id="redeem-gen-product"></select></div>
+            <select id="redeem-gen-product"><option value="cpm2-300">CPM2 成品號・標準版</option><option value="cpm2-500">CPM2 成品號・推薦版</option><option value="disney-30">Disney+ 共享獨立位置・30 天</option><option value="disney-90">Disney+ 共享獨立位置・90 天</option><option value="disney-180">Disney+ 共享獨立位置・180 天</option><option value="disney-365">Disney+ 共享獨立位置・365 天</option><option value="cert-iphone-35">iOS 個人證書（iPhone）・保固 35 天</option><option value="cert-iphone-180">iOS 個人證書（iPhone）・保固 180 天</option><option value="cert-iphone-330">iOS 個人證書（iPhone）・保固 330 天</option><option value="cert-ipad-20">iOS 個人證書（iPad）・保固 20 天</option><option value="cert-ipad-180">iOS 個人證書（iPad）・保固 180 天</option><option value="cert-ipad-330">iOS 個人證書（iPad）・保固 330 天</option></select></div>
           <div class="field"><label for="redeem-gen-qty">數量（1–100）</label>
             <input id="redeem-gen-qty" type="number" min="1" max="100" step="1" value="1"></div>
           <div class="field"><label for="redeem-gen-note">備註（給誰，選填）</label>
@@ -1278,7 +1278,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.16-1</div>
+    <div class="version">v2026.12.16-2</div>
   </div>
 </footer>
 
@@ -3387,7 +3387,7 @@ $('#admin-panel-' + t).classList.toggle('on', t === name));
 if (name === 'products') loadAdminProducts();
 if (name === 'coupons') loadAdminCoupons();
 if (name === 'blacklist') loadAdminBlacklist();
-if (name === 'redemption') loadAdminRedemption();
+if (name === 'redemption') { syncRedeemProductOptions(); loadAdminRedemption(); }
 if (name === 'settings') loadAdminSettings();
 }
 const INV_STATUS_TEXT = { available: '可用', reserved: '保留中', delivered: '已售出', disabled: '已停用' };
@@ -4219,6 +4219,7 @@ active: x.available !== false, sort: 0, stockAvailable: x.stockAvailable,
 salePriceTwd: x.salePriceTwd, saleStartAt: x.saleStartAt, saleEndAt: x.saleEndAt,
 stockAlerts: 0,
 })));
+syncRedeemProductOptions(Object.entries(PRODUCTS).map(([id, x]) => ({ id, ...x })));
 showMsg('#admin-products-msg', '示範模式：商品編輯為模擬，不會實際寫入。', 'info');
 return;
 }
@@ -4231,6 +4232,7 @@ return;
 $('#admin-products-msg').className = 'msg';
 renderAdminProducts(data.products || []);
 syncInventoryProductOptions(data.products || []);
+syncRedeemProductOptions(data.products || []);
 } catch { showMsg('#admin-products-msg', '連不上商店伺服器。', 'err'); }
 }
 function collectAdminProduct(card) {
@@ -4967,17 +4969,25 @@ async function copyText(text) {
 }
 const REDEEM_STATUS_TEXT = { unused: '未使用', used: '已使用', disabled: '已停用' };
 let lastGeneratedCodes = [];
+let adminProductsCache = [];
 function syncRedeemProductOptions(products) {
   const select = $('#redeem-gen-product');
   if (!select) return;
-  const list = (products && products.length ? products
-    : Object.entries(PRODUCTS).map(([id, prod]) => ({ id, ...prod })))
-    .filter((prod) => prod.active !== false && prod.active !== 0);
+  if (products && products.length) adminProductsCache = products;
+  const source = adminProductsCache.length ? adminProductsCache
+    : Object.entries(PRODUCTS).map(([id, prod]) => ({ id, ...prod }));
+  if (!source.length) return; // 保留 HTML 靜態選項，永不清空
   const current = select.value;
-  select.innerHTML = list.map((prod) => '<option value="' + escHtml(prod.id) + '">'
-    + escHtml(prod.name) + '・' + escHtml(prod.variantLabel || prod.variant || '')
-    + '</option>').join('');
-  if (current) select.value = current;
+  select.innerHTML = source.map((prod) => {
+    const inactive = prod.active === false || prod.active === 0;
+    return '<option value="' + escHtml(prod.id) + '"' + (inactive ? ' disabled' : '') + '>'
+      + escHtml(prod.name || prod.id) + '・'
+      + escHtml(prod.variantLabel || prod.variant_label || prod.variant || '')
+      + (inactive ? '（已下架）' : '') + '</option>';
+  }).join('');
+  if (current && [...select.options].some((o) => o.value === current && !o.disabled)) {
+    select.value = current;
+  }
 }
 async function loadAdminRedemption() {
   syncRedeemProductOptions();
@@ -5053,6 +5063,7 @@ async function disableRedeemCode(id) {
 }
 
 $('#admin-coupon-add').addEventListener('submit', submitAdminCouponAdd);
+syncRedeemProductOptions();
 $('#admin-redeem-gen-btn')?.addEventListener('click', generateRedeemCodes);
 $('#admin-redeem-copy-all-btn')?.addEventListener('click', () => copyText(lastGeneratedCodes.join('\n')));
 $('#admin-settings-form').addEventListener('submit', submitAdminSettings);
