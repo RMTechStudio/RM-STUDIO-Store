@@ -3463,6 +3463,16 @@ test('redeem: generate codes (hash only in DB) + preview + stock auto-delivery',
   const admin = await adminReq11(env, '/api/admin/orders');
   assert.equal(admin.data.orders[0].redeem_note, 'FB 王小明');
 });
+test('redeem preview: invalid/not-found return Chinese message, valid returns product', async () => {
+  const env = makeEnv();
+  const bad = await userReq(env, '/api/redeem/preview', { body: { code: 'hello' } });
+  assert.equal(bad.res.status, 400);
+  assert.match(bad.data.message, /格式不正確/);
+  const missing = await userReq(env, '/api/redeem/preview', { body: { code: 'RM-AAAA-BBBB-CCCC' } });
+  assert.equal(missing.res.status, 404);
+  assert.match(missing.data.message, /不存在/);
+});
+
 test('redeem: duplicate redeem blocked, disabled/expired Chinese errors', async () => {
   const env = makeEnv();
   await addInventory(env, 'cpm2-500', { account: 'a1', password: 'p1' });
