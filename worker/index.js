@@ -1,4 +1,4 @@
-// RM STUDIO store — Cloudflare Worker backend (v2026.12.15-1)
+// RM STUDIO store — Cloudflare Worker backend (v2026.12.16-1)
 //
 // Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
@@ -35,6 +35,10 @@
 //   GET/POST/PATCH/DELETE /api/admin/coupons[/:id]   (admin) 優惠碼管理
 //   GET/PUT /api/admin/settings          (admin) 公告/會員分級/低量門檻
 //   POST /api/stock-alerts               (Firebase ID token) 缺貨登記到貨通知
+//   POST /api/redeem/preview             (Firebase ID token) 兌換碼預覽商品（不核銷）
+//   POST /api/redeem                     (Firebase ID token) 兌換碼核銷 -> 已付款訂單交付
+//   GET/POST /api/admin/redemption-codes (admin) 兌換碼清單/批量產生（明碼只回一次）
+//   POST /api/admin/redemption-codes/:id/disable (admin) 停用未用兌換碼
 //   GET/POST/DELETE /api/admin/blacklist[/:id] (admin) 黑名單管理
 //   POST /api/admin/telegram/enable-webhook (admin) setWebhook 啟用按鈕確認
 //   POST /api/telegram/webhook           Telegram callback（secret header + chat id 驗證）
@@ -96,7 +100,8 @@ export function usdtAmountFor(totalTwd, rate) {
 export function paymentMethodLabel(method) {
   return method === 'bank' ? '銀行匯款'
     : method === 'apple' ? 'Apple 點數'
-    : method === 'usdt' ? 'USDT (TRC20)' : String(method || '');
+    : method === 'usdt' ? 'USDT (TRC20)'
+    : method === 'redeem' ? '兌換碼' : String(method || '');
 }
 
 // USDT 自動查鏈（TronGrid 公開 API，無 key）：驗證交易成功、USDT 合約
@@ -788,7 +793,7 @@ async function handleMyOrders(env, request, now) {
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
             o.amount_twd, o.status, o.created_at, o.expires_at,
             o.merchant_order_no, o.udid, o.sign_tool,
-            o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id,
+            o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id, o.redeem_code_id,
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -816,6 +821,7 @@ async function handleMyOrders(env, request, now) {
       usdtAmount: o.usdt_amount ?? null,
       signTool: o.sign_tool || null,
       signToolLabel: signToolLabel(o.sign_tool),
+      redeemCodeId: o.redeem_code_id || null,
       status: o.status,
       createdAt: o.created_at,
       expiresAt: o.expires_at,
@@ -1358,6 +1364,251 @@ async function handleStockAlert(env, request, now) {
     ).bind(crypto.randomUUID(), productId, user.email, user.uid, now).run();
   }
   return json({ ok: true, duplicate: false, productId, email: user.email }, 201);
+}
+
+
+// ------------------------------------------------------- 兌換碼
+// 私下付款後 Chang 在後台產生兌換碼給客人，客人在商店兌換拿商品。
+// 碼格式 RM-XXXX-XXXX-XXXX（去混淆字元），DB 只存 SHA-256 hash，
+// 明碼只在產生當下回傳一次。核銷原子 UPDATE 防並發重複兌換；
+// 現貨不足不核銷（碼保留）；失敗次數限流防猜碼。
+export const REDEEM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const MAX_REDEEM_FAILURES_PER_HOUR = 10;
+export function generateRedemptionCode() {
+  const chars = [];
+  while (chars.length < 12) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if (b >= 248) continue; // rejection sampling: 248 = 31*8, 無偏差
+      chars.push(REDEEM_CODE_ALPHABET[b % REDEEM_CODE_ALPHABET.length]);
+      if (chars.length === 12) break;
+    }
+  }
+  const raw = chars.join('');
+  return `RM-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+// 正規化客人輸入：大小寫/空白/連字號皆可省略，回 canonical 或 null。
+export function normalizeRedemptionCode(value) {
+  const compact = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const m = compact.match(/^RM([A-Z0-9]{12})$/);
+  if (!m) return null;
+  if ([...m[1]].some((c) => !REDEEM_CODE_ALPHABET.includes(c))) return null;
+  return `RM-${m[1].slice(0, 4)}-${m[1].slice(4, 8)}-${m[1].slice(8, 12)}`;
+}
+const v19Cache = new WeakMap();
+async function hasV19(env, now = Date.now()) {
+  const cached = v19Cache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare('SELECT id FROM redemption_codes LIMIT 1 /*v19-probe*/').first();
+    value = true;
+  } catch { value = false; }
+  v19Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
+}
+function migrationRequiredV19(what) {
+  return json({ error: 'migration_required',
+    message: `${what}需先執行 migration-v19-redemption-codes.sql。` }, 503);
+}
+async function redeemFailureCount(env, user, now) {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM redemption_attempts
+      WHERE user_uid = ? AND created_at > ? /*redeem-failure-count*/`
+  ).bind(user.uid, now - 60 * 60 * 1000).first();
+  return row?.c ?? 0;
+}
+async function recordRedeemFailure(env, user, now) {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO redemption_attempts (id, user_uid, email, created_at)
+       VALUES (?, ?, ?, ?) /*redeem-attempt-insert*/`
+    ).bind(crypto.randomUUID(), user.uid, user.email, now).run();
+  } catch { /* 限流紀錄失敗不擋主流程 */ }
+}
+// 查碼 + 狀態檢查。失敗（格式錯/不存在/已用/停用/過期）記失敗次數。
+async function lookupRedemptionCode(env, user, rawCode, now) {
+  if ((await redeemFailureCount(env, user, now)) >= MAX_REDEEM_FAILURES_PER_HOUR) {
+    return { error: json({ error: 'redeem_rate_limited',
+      message: '兌換失敗次數太多，請一小時後再試，或聯絡客服協助。' }, 429) };
+  }
+  const fail = async (error, message, status = 400) => {
+    await recordRedeemFailure(env, user, now);
+    return { error: json({ error, message }, status) };
+  };
+  const code = normalizeRedemptionCode(rawCode);
+  if (!code) return fail('invalid_redeem_code', '兌換碼格式不正確，請確認後再輸入（格式如 RM-XXXX-XXXX-XXXX）。');
+  const row = await env.DB.prepare(
+    'SELECT * FROM redemption_codes WHERE code_hash = ? /*redeem-by-hash*/'
+  ).bind(await sha256Hex(code)).first();
+  if (!row) return fail('redeem_code_not_found', '兌換碼不存在，請確認是否輸入正確。', 404);
+  if (row.status === 'used') return fail('redeem_code_used', '此兌換碼已被使用，無法再次兌換。', 409);
+  if (row.status === 'disabled') return fail('redeem_code_disabled', '此兌換碼已被停用，如有疑問請聯絡客服。', 409);
+  if (row.expires_at && row.expires_at < now) {
+    return fail('redeem_code_expired', '此兌換碼已過期，如有疑問請聯絡客服。', 409);
+  }
+  const product = await env.DB.prepare(
+    'SELECT * FROM products WHERE id = ?').bind(row.product_id).first();
+  if (!product) return fail('redeem_product_missing', '兌換商品不存在，請聯絡客服協助。', 404);
+  return { code, row, product };
+}
+function redeemProductView(product) {
+  return {
+    productId: product.id, productName: product.name,
+    variantLabel: product.variant_label || '',
+    fulfillment: isMadeToOrder(product) ? 'made_to_order' : 'stock',
+    isCert: isCertProductId(product.id),
+  };
+}
+async function redeemGate(env, request, now) {
+  const { user, error } = await requireUser(env, request, now);
+  if (error) return { error };
+  if (!(await hasV19(env, now))) return { error: migrationRequiredV19('兌換碼') };
+  if (!user.emailVerified) {
+    return { error: json({ error: 'email_not_verified',
+      message: '兌換前請先驗證 Email：請至信箱點擊驗證信連結（Google 登入免驗證），驗證後重新登入再兌換。' }, 403) };
+  }
+  if (await isBlacklisted(env, user, now)) {
+    return { error: json({ error: 'blacklisted',
+      message: '此帳號已被限制下單，如有疑問請聯絡客服。' }, 403) };
+  }
+  return { user };
+}
+async function handleRedeemPreview(env, request, now) {
+  const { user, error } = await redeemGate(env, request, now);
+  if (error) return error;
+  const body = await request.json().catch(() => ({}));
+  const found = await lookupRedemptionCode(env, user, body.code, now);
+  if (found.error) return found.error;
+  return json({ ok: true, ...redeemProductView(found.product),
+    expiresAt: found.row.expires_at ?? null });
+}
+async function handleRedeem(env, request, now) {
+  const { user, error } = await redeemGate(env, request, now);
+  if (error) return error;
+  const body = await request.json().catch(() => ({}));
+  const found = await lookupRedemptionCode(env, user, body.code, now);
+  if (found.error) return found.error;
+  const { row, product } = found;
+  const hasCert = isCertProductId(product.id);
+  const udid = hasCert ? normalizeUdid(body.udid) : null;
+  if (hasCert && !udid) {
+    return json({ error: 'invalid_udid',
+      message: '證書兌換需要填寫正確的 UDID：請按「自動取得 UDID」安裝描述檔自動填入，或手動貼上（格式如 00008110-001A2B3C4D5E6F70）。UDID 填錯生成後不退，請確認是這台裝置的 UDID。' }, 400);
+  }
+  const signTool = hasCert ? normalizeSignTool(body.signTool) : null;
+  if (hasCert && !signTool) {
+    return json({ error: 'invalid_sign_tool',
+      message: '證書兌換請選擇簽名工具：全能簽／萬能簽／GBox／RM 簽／只要證書檔案。' }, 400);
+  }
+  await expireReservations(env, now);
+  const orderId = crypto.randomUUID();
+  const madeToOrder = isMadeToOrder(product);
+  // 現貨先保留：不足直接失敗、不核銷，碼保留可之後再兌換。
+  let inventoryItemId = null;
+  if (!madeToOrder) {
+    inventoryItemId = await reserveOneItem(
+      env, product.id, orderId, now + 30 * 60 * 1000, now);
+    if (!inventoryItemId) {
+      return json({ error: 'out_of_stock',
+        message: `「${product.name}・${product.variant_label}」目前庫存不足，兌換碼尚未核銷，請稍後再試或聯絡客服。` }, 409);
+    }
+  }
+  const releaseStock = async () => {
+    if (!inventoryItemId) return;
+    await env.DB.prepare(
+      `UPDATE inventory_items
+          SET status = 'available', reserved_order_id = NULL, reserved_until = NULL
+        WHERE id = ? AND reserved_order_id = ?`
+    ).bind(inventoryItemId, orderId).run();
+  };
+  // 原子核銷：並發同碼只有一筆成功。
+  const claim = await env.DB.prepare(
+    `UPDATE redemption_codes
+        SET status = 'used', used_at = ?, used_by_uid = ?, used_by_email = ?,
+            order_id = ?
+      WHERE id = ? AND status = 'unused'
+        AND (expires_at IS NULL OR expires_at >= ?) /*redeem-claim*/`
+  ).bind(now, user.uid, user.email, orderId, row.id, now).run();
+  if ((claim.meta?.changes ?? 0) !== 1) {
+    await releaseStock();
+    await recordRedeemFailure(env, user, now);
+    return json({ error: 'redeem_code_used',
+      message: '此兌換碼已被使用，無法再次兌換。' }, 409);
+  }
+  const unclaim = async () => {
+    await env.DB.prepare(
+      `UPDATE redemption_codes
+          SET status = 'unused', used_at = NULL, used_by_uid = NULL,
+              used_by_email = NULL, order_id = NULL
+        WHERE id = ? AND order_id = ? /*redeem-unclaim*/`
+    ).bind(row.id, orderId).run();
+  };
+  const order = {
+    id: orderId, product_id: product.id, email: user.email, contact: '',
+    payment_method: 'redeem', amount_twd: 0, fee_twd: 0, total_twd: 0,
+    status: 'pending', user_uid: user.uid,
+    merchant_order_no: ('RM' + now.toString(36) + randomTokenHex(4)).toUpperCase().slice(0, 30),
+    udid, sign_tool: signTool, created_at: now, expires_at: now + 30 * 60 * 1000,
+  };
+  const orderToken = randomTokenHex(24);
+  order.order_token_hash = await sha256Hex(orderToken);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO orders
+         (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
+          total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
+          user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code,
+          udid, sign_tool, redeem_code_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       /*redeem-order-insert*/`
+    ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
+      0, 0, 0, order.status, order.merchant_order_no, order.created_at,
+      order.expires_at, order.order_token_hash, order.user_uid, 0, 0, 0, null,
+      order.udid, order.sign_tool, row.id).run();
+    const itemId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO order_items
+         (id, order_id, product_id, qty, unit_price_twd, fulfillment, status,
+          inventory_item_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) /*order-item-insert*/`
+    ).bind(itemId, orderId, product.id, 1, 0,
+      madeToOrder ? 'made_to_order' : 'stock',
+      madeToOrder ? 'pending' : 'reserved', inventoryItemId, now).run();
+  } catch (err) {
+    await unclaim();
+    await releaseStock();
+    await env.DB.prepare('DELETE FROM order_items WHERE order_id = ? /*order-items-delete*/')
+      .bind(orderId).run().catch(() => {});
+    await env.DB.prepare('DELETE FROM orders WHERE id = ? /*order-delete*/')
+      .bind(orderId).run().catch(() => {});
+    throw err;
+  }
+  // 走既有已付款交付：現貨自動發號、Disney+/證書客服處理中。
+  const delivery = await deliverPaidOrder(env, order, now);
+  const fresh = await env.DB.prepare('SELECT status FROM orders WHERE id = ?')
+    .bind(orderId).first();
+  const status = fresh?.status || delivery.status || order.status;
+  await notifyAdmin(env, '🎟️ RM STUDIO 兌換碼已兌換', [
+    `訂單：${order.merchant_order_no}`,
+    `商品：${product.name}・${product.variant_label}`,
+    row.note ? `兌換碼備註：${row.note}` : '',
+    `顧客：${user.email}`,
+    order.udid ? `UDID：${order.udid}` : '',
+    order.sign_tool ? `簽名工具：${signToolLabel(order.sign_tool)}` : '',
+    `狀態：${status}${madeToOrder ? '（客服處理中，請至後台交付）' : ''}`,
+    adminLink(env) ? `後台：${adminLink(env)}` : '',
+  ]);
+  return json({
+    ok: true,
+    order: {
+      id: orderId, merchantOrderNo: order.merchant_order_no,
+      ...redeemProductView(product), paymentMethod: 'redeem',
+      totalTwd: 0, status, udid: order.udid,
+      signTool: order.sign_tool, signToolLabel: signToolLabel(order.sign_tool),
+    },
+    delivered: status === 'delivered',
+    procuring: status === 'procuring',
+  }, 201);
 }
 
 async function createOrder(env, body, now, user) {
@@ -3121,6 +3372,102 @@ async function handleAdmin(env, request, path, now) {
     return json({ ok: true, product: { id, ...v } });
   }
 
+
+  // ------------------------------------------------ 兌換碼管理
+  if (path === '/api/admin/redemption-codes'
+      || path.startsWith('/api/admin/redemption-codes/')) {
+    if (!(await hasV19(env, now))) return migrationRequiredV19('兌換碼');
+    const redeemView = (row) => ({
+      id: row.id, productId: row.product_id,
+      productName: row.product_name || row.product_id,
+      variantLabel: row.variant_label || '',
+      note: row.note || '', status: row.status,
+      expiresAt: row.expires_at ?? null, createdAt: row.created_at,
+      usedAt: row.used_at ?? null, usedByEmail: row.used_by_email || null,
+      orderId: row.order_id || null,
+    });
+    if (path === '/api/admin/redemption-codes' && request.method === 'GET') {
+      const { results } = await env.DB.prepare(
+        `SELECT rc.*, p.name AS product_name, p.variant_label AS variant_label
+           FROM redemption_codes rc
+           LEFT JOIN products p ON p.id = rc.product_id
+          ORDER BY rc.created_at DESC LIMIT 200 /*redeem-list*/`
+      ).all();
+      return json({ codes: results.map(redeemView) });
+    }
+    if (path === '/api/admin/redemption-codes' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const productId = String(body.productId || '').trim();
+      const qty = Math.floor(Number(body.qty ?? 1));
+      const note = String(body.note || '').trim().slice(0, 200);
+      const expiresAt = body.expiresAt === null || body.expiresAt === undefined
+        || body.expiresAt === '' ? null
+        : (Number.isFinite(Number(body.expiresAt))
+          && !String(body.expiresAt).includes('T')
+          ? Number(body.expiresAt) : Date.parse(body.expiresAt));
+      const product = productId
+        ? await env.DB.prepare('SELECT * FROM products WHERE id = ?')
+          .bind(productId).first()
+        : null;
+      if (!product) {
+        return json({ error: 'product_not_found', message: '請選擇兌換商品。' }, 400);
+      }
+      if (!Number.isFinite(qty) || qty < 1 || qty > 100) {
+        return json({ error: 'invalid_qty', message: '產生數量須為 1–100。' }, 400);
+      }
+      if (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= now)) {
+        return json({ error: 'invalid_expires_at', message: '有效期限須晚於現在。' }, 400);
+      }
+      const codes = [];
+      for (let i = 0; i < qty; i++) {
+        let inserted = false;
+        for (let attempt = 0; attempt < 5 && !inserted; attempt++) {
+          const code = generateRedemptionCode();
+          try {
+            await env.DB.prepare(
+              `INSERT INTO redemption_codes
+                 (id, code_hash, product_id, note, status, expires_at, created_at)
+               VALUES (?, ?, ?, ?, 'unused', ?, ?) /*redeem-insert*/`
+            ).bind(crypto.randomUUID(), await sha256Hex(code), productId,
+              note, expiresAt, now).run();
+            codes.push(code);
+            inserted = true;
+          } catch { /* hash 碰撞極罕見，換一組重試 */ }
+        }
+        if (!inserted) {
+          return json({ error: 'redeem_generate_failed',
+            message: '兌換碼產生失敗，請稍後再試。', codes }, 500);
+        }
+      }
+      return json({ ok: true, codes,
+        product: redeemProductView(product), note, expiresAt }, 201);
+    }
+    const redeemDisableMatch = path.match(
+      /^\/api\/admin\/redemption-codes\/([^/]+)\/disable$/);
+    if (redeemDisableMatch && request.method === 'POST') {
+      const id = decodeURIComponent(redeemDisableMatch[1]);
+      const row = await env.DB.prepare(
+        'SELECT * FROM redemption_codes WHERE id = ? /*redeem-by-id*/'
+      ).bind(id).first();
+      if (!row) return json({ error: 'redeem_code_not_found' }, 404);
+      if (row.status === 'used') {
+        return json({ error: 'redeem_code_used',
+          message: '此兌換碼已被使用，無法停用。' }, 409);
+      }
+      if (row.status === 'disabled') return json({ ok: true, duplicate: true });
+      const res = await env.DB.prepare(
+        `UPDATE redemption_codes SET status = 'disabled'
+          WHERE id = ? AND status = 'unused' /*redeem-disable*/`
+      ).bind(id).run();
+      if ((res.meta?.changes ?? 0) !== 1) {
+        return json({ error: 'redeem_code_used',
+          message: '此兌換碼已被使用，無法停用。' }, 409);
+      }
+      return json({ ok: true, disabled: id });
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+
   // ------------------------------------------------ 優惠碼管理
   if (path.startsWith('/api/admin/coupons') && !(await hasV11(env, now))) {
     return migrationRequired('優惠碼');
@@ -3539,11 +3886,13 @@ async function handleAdmin(env, request, path, now) {
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
     const { results } = await env.DB.prepare(
-      `SELECT id, product_id, email, contact, payment_method, amount_twd, total_twd,
-              status, merchant_order_no, created_at, paid_at, udid, sign_tool,
-              usdt_rate, usdt_amount, usdt_address, tx_id, usdt_verified, usdt_chain_amount, usdt_verify_note,
-              payment_proof_enc, payment_proof_iv, proof_submitted_at
-         FROM orders ORDER BY created_at DESC LIMIT ?`
+      `SELECT o.id, o.product_id, o.email, o.contact, o.payment_method, o.amount_twd, o.total_twd,
+              o.status, o.merchant_order_no, o.created_at, o.paid_at, o.udid, o.sign_tool,
+              o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id, o.usdt_verified, o.usdt_chain_amount, o.usdt_verify_note,
+              o.redeem_code_id, rc.note AS redeem_note,
+              o.payment_proof_enc, o.payment_proof_iv, o.proof_submitted_at
+         FROM orders o LEFT JOIN redemption_codes rc ON rc.id = o.redeem_code_id
+         ORDER BY o.created_at DESC LIMIT ?`
     ).bind(limit).all();
     const orders = [];
     for (const row of results) {
@@ -4022,6 +4371,14 @@ export async function handleRequest(request, env, now = Date.now()) {
       if (error) return withCors(error);
       const body = await request.json().catch(() => ({}));
       return withCors(await createOrder(env, body, now, user));
+    }
+
+    if (path === '/api/redeem/preview' && request.method === 'POST') {
+      return withCors(await handleRedeemPreview(env, request, now));
+    }
+
+    if (path === '/api/redeem' && request.method === 'POST') {
+      return withCors(await handleRedeem(env, request, now));
     }
 
     if (path === '/api/stock-alerts' && request.method === 'POST') {
