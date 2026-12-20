@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.20-1',
+  'v2026.12.20-2',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -154,8 +154,8 @@ const required = [
 ];
 for (const text of required) check(`contains "${text}"`, html.includes(text));
 const payValues = [...html.matchAll(/name="pay" value="([^"]+)"/g)].map((m) => m[1]);
-check('checkout payment methods are bank/apple/usdt',
-  JSON.stringify(payValues) === JSON.stringify(['bank', 'apple', 'usdt']),
+check('checkout payment methods are bank/apple/usdt/stars',
+  JSON.stringify(payValues) === JSON.stringify(['bank', 'apple', 'usdt', 'stars']),
   payValues.join(','));
 check('no USDT receiving address in public page',
   !html.includes('TNVhQD9Yj7wxLEB8FmZxkYKXvjg8Q1bksz'));
@@ -282,5 +282,28 @@ check('zl1-gtd product card + image + buy/share/stock-alert + admin selects',
   && html.includes('data-stock-alert="cpm2-zl1-gtd"')
   && (html.match(/value="cpm2-zl1-gtd"/g) || []).length >= 4
   && html.includes("'cpm2-zl1-gtd': { name:"));
+// v2026.12.20-2 Telegram 星星付款（僅 CPM2 成品號）
+check('stars checkout option + eligibility disable + amount text',
+  html.includes('id="pay-stars"') && html.includes('id="pay-stars-opt"')
+  && html.includes('id="pay-stars-desc"') && html.includes('updateStarsOption')
+  && html.includes('starsEnabled') && html.includes('STARS_PRODUCT_IDS')
+  && html.includes('僅開放 CPM2 成品號（標準版／推薦版）；購物車含其他商品時不能用星星付款')
+  && html.includes('Telegram 星星付款目前未開放'));
+check('stars pay box + button + no proof form for stars orders',
+  html.includes('id="stars-pay-box"') && html.includes('id="stars-pay-link"')
+  && html.includes('開啟 Telegram 付款')
+  && html.includes("currentOrder.paymentMethod === 'stars' ? 'none' : ''")
+  && html.includes('付完星星後系統自動發號，不用上傳付款證明'));
+check('stars my-orders/status/admin display + label',
+  html.includes('starsPayButtonHtml') && html.includes('starsPayment')
+  && html.includes("method === 'stars' ? 'Telegram 星星'")
+  && html.includes('應付 Telegram 星星')
+  && html.includes('Stars 交易編號'));
+check('stars public copy scoped to CPM2 only + refund to original account',
+  (html.match(/Telegram 星星（僅 CPM2 成品號）/g) || []).length >= 5
+  && html.includes('星星退款退回原 Telegram 帳號')
+  && html.includes('應付星星數為訂單總額 × 2.5')
+  && !html.includes('所有商品都可以用星星')
+  && !html.includes('Disney+ 可以用星星'));
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
