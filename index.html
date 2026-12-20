@@ -86,6 +86,7 @@ h2{font-size:1.7rem;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
   font-size:1.9rem;font-weight:900;letter-spacing:.04em;color:#1d1d1f;text-align:center;padding:0 12px}
 .card-media.invert{background:#1d1d1f;color:#fff}
 .card-media.blue{background:var(--accent-soft);color:var(--accent-dark)}
+.card-media.photo{padding:0;overflow:hidden;height:170px}.card-media.photo img{width:100%;height:100%;object-fit:cover;display:block}
 .tag{position:absolute;top:14px;right:14px;background:#1d1d1f;color:#fff;
   font-size:.78rem;font-weight:700;border-radius:999px;padding:4px 12px;z-index:1}
 .tag.soon{background:#e8e8ed;color:var(--muted)}
@@ -458,6 +459,29 @@ footer a{color:var(--text)}
             <button class="btn ghost" data-add-cart="cpm2-500">加入購物車</button>
             <button class="btn ghost" data-share="cpm2-500">分享</button>
             <button class="btn ghost" data-stock-alert="cpm2-500" style="display:none">到貨通知我</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <span class="tag">新品</span>
+          <div class="card-media photo"><img src="zl1-gtd.jpg" alt="二代活動車 ZL1 與 GTD" loading="lazy"></div>
+          <h3>二代活動車 ZL1 + GTD 帳號</h3>
+          <div class="variant">兩台活動車・ZL1＋GTD</div>
+          <div class="price" data-price-for="cpm2-zl1-gtd">NT$160</div>
+          <div class="sale-countdown" data-sale-countdown-for="cpm2-zl1-gtd" style="display:none"></div>
+          <div class="per">一次付款，帳號歸你</div>
+          <ul>
+            <li>二代活動車 ZL1 一台</li>
+            <li>二代活動車 GTD 一台</li>
+            <li>帳號內容以這兩台活動車為主</li>
+          </ul>
+          <p class="product-desc" data-desc-for="cpm2-zl1-gtd" style="display:none"></p>
+          <div class="stock" data-stock-for="cpm2-zl1-gtd">現貨自動發號・庫存查詢中…</div>
+          <div class="card-actions">
+            <button class="btn" data-buy="cpm2-zl1-gtd">立即購買</button>
+            <button class="btn ghost" data-add-cart="cpm2-zl1-gtd">加入購物車</button>
+            <button class="btn ghost" data-share="cpm2-zl1-gtd">分享</button>
+            <button class="btn ghost" data-stock-alert="cpm2-zl1-gtd" style="display:none">到貨通知我</button>
           </div>
         </article>
 
@@ -1043,6 +1067,7 @@ footer a{color:var(--text)}
               <option value="">全部商品</option>
               <option value="cpm2-300">CPM2 標準版 NT$300</option>
               <option value="cpm2-500">CPM2 推薦版 NT$500</option>
+              <option value="cpm2-zl1-gtd">二代活動車 ZL1 + GTD NT$160</option>
               <option value="carx-street">CarX Street</option>
             </select></div>
           <div><label for="inv-status">狀態</label>
@@ -1074,12 +1099,13 @@ footer a{color:var(--text)}
       </div>
       <div id="admin-panel-import" class="admin-panel">
       <div id="admin-bulk">
-        <h3 style="margin:0 0 6px">CPM2 庫存批量匯入</h3>
+        <h3 style="margin:0 0 6px">現貨庫存批量匯入</h3>
         <p class="sub">貼上或上傳 .csv／.txt，每行一隻帳號，格式 <code>account,password</code>、<code>account----password</code> 或 <code>account : password</code>。匯入前先預覽筆數；重複帳號會自動略過，帳號資料加密儲存。</p>
         <label for="bulk-product">匯入商品</label>
         <select id="bulk-product">
           <option value="cpm2-300">CPM2 成品號・標準版 NT$300</option>
           <option value="cpm2-500" selected>CPM2 成品號・推薦版 NT$500</option>
+          <option value="cpm2-zl1-gtd">二代活動車 ZL1 + GTD 帳號 NT$160</option>
         </select>
         <label for="bulk-file">上傳檔案（.csv／.txt，可選）</label>
         <input type="file" id="bulk-file" accept=".csv,.txt,text/csv,text/plain">
@@ -1148,7 +1174,7 @@ footer a{color:var(--text)}
           <h3>🎟️ 產生兌換碼</h3>
           <p class="sub">客人私下付款後，產生兌換碼給他到商店「兌換」頁領取商品（現貨自動發號、Disney+／證書進客服處理）。<b>明碼只在產生當下顯示一次</b>，系統只存加密 hash，清單看不到明碼；遺失只能停用舊碼重新產生。</p>
           <div class="field"><label for="redeem-gen-product">兌換商品</label>
-            <select id="redeem-gen-product"><option value="cpm2-300">CPM2 成品號・標準版</option><option value="cpm2-500">CPM2 成品號・推薦版</option><option value="disney-30">Disney+ 共享獨立位置・30 天</option><option value="disney-90">Disney+ 共享獨立位置・90 天</option><option value="disney-180">Disney+ 共享獨立位置・180 天</option><option value="disney-365">Disney+ 共享獨立位置・365 天</option><option value="cert-iphone-35">iOS 個人證書（iPhone）・保固 35 天</option><option value="cert-iphone-180">iOS 個人證書（iPhone）・保固 180 天</option><option value="cert-iphone-330">iOS 個人證書（iPhone）・保固 330 天</option><option value="cert-ipad-20">iOS 個人證書（iPad）・保固 20 天</option><option value="cert-ipad-180">iOS 個人證書（iPad）・保固 180 天</option><option value="cert-ipad-330">iOS 個人證書（iPad）・保固 330 天</option></select></div>
+            <select id="redeem-gen-product"><option value="cpm2-300">CPM2 成品號・標準版</option><option value="cpm2-500">CPM2 成品號・推薦版</option><option value="disney-30">Disney+ 共享獨立位置・30 天</option><option value="disney-90">Disney+ 共享獨立位置・90 天</option><option value="disney-180">Disney+ 共享獨立位置・180 天</option><option value="disney-365">Disney+ 共享獨立位置・365 天</option><option value="cert-iphone-35">iOS 個人證書（iPhone）・保固 35 天</option><option value="cert-iphone-180">iOS 個人證書（iPhone）・保固 180 天</option><option value="cert-iphone-330">iOS 個人證書（iPhone）・保固 330 天</option><option value="cert-ipad-20">iOS 個人證書（iPad）・保固 20 天</option><option value="cert-ipad-180">iOS 個人證書（iPad）・保固 180 天</option><option value="cert-ipad-330">iOS 個人證書（iPad）・保固 330 天</option><option value="cpm2-zl1-gtd">二代活動車 ZL1 + GTD 帳號</option></select></div>
           <div class="field"><label for="redeem-gen-qty">數量（1–100）</label>
             <input id="redeem-gen-qty" type="number" min="1" max="100" step="1" value="1"></div>
           <div class="field"><label for="redeem-gen-note">備註（給誰，選填）</label>
@@ -1230,6 +1256,7 @@ footer a{color:var(--text)}
       <select id="inv-edit-product">
         <option value="cpm2-300">CPM2 成品號・標準版 NT$300</option>
         <option value="cpm2-500">CPM2 成品號・推薦版 NT$500</option>
+        <option value="cpm2-zl1-gtd">二代活動車 ZL1 + GTD 帳號 NT$160</option>
         <option value="carx-street">CarX Street 手機版</option>
       </select>
       <label for="inv-edit-disabled">狀態</label>
@@ -1278,7 +1305,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.16-4</div>
+    <div class="version">v2026.12.20-1</div>
   </div>
 </footer>
 
@@ -1315,6 +1342,7 @@ email: '',
 const PRODUCTS = {
 'cpm2-300': { name: 'CPM2 成品號', variant: '標準版', price: 300, fulfillment: 'stock'},
 'cpm2-500': { name: 'CPM2 成品號', variant: '推薦版', price: 500, fulfillment: 'stock'},
+'cpm2-zl1-gtd': { name: '二代活動車 ZL1 + GTD 帳號', variant: '兩台活動車', price: 160, fulfillment: 'stock'},
 'disney-30': { name: 'Disney+ 共享獨立位置', variant: '30 天', price: 99, fulfillment: 'made_to_order'},
 'disney-90': { name: 'Disney+ 共享獨立位置', variant: '90 天', price: 249, fulfillment: 'made_to_order'},
 'disney-180': { name: 'Disney+ 共享獨立位置', variant: '180 天', price: 399, fulfillment: 'made_to_order'},
@@ -1328,7 +1356,7 @@ const PRODUCTS = {
 };
 Object.values(PRODUCTS).forEach((x) => { x.description = ''; x.stockAvailable = null; x.available = true;
 x.salePriceTwd = null; x.saleStartAt = null; x.saleEndAt = null; });
-const KNOWN_PRODUCT_IDS = ['cpm2-300', 'cpm2-500', 'disney-30', 'disney-90', 'disney-180', 'disney-365',
+const KNOWN_PRODUCT_IDS = ['cpm2-300', 'cpm2-500', 'cpm2-zl1-gtd', 'disney-30', 'disney-90', 'disney-180', 'disney-365',
 'cert-iphone-35', 'cert-iphone-180', 'cert-iphone-330', 'cert-ipad-20', 'cert-ipad-180', 'cert-ipad-330'];
 const isMadeToOrderId = (id) => Boolean(String(id || '').startsWith('disney-')
 || String(id || '').startsWith('cert-')
