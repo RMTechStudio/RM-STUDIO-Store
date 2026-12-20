@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.16-4',
+  'v2026.12.20-1',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -66,7 +66,7 @@ const required = [
   '現貨自動發號', '客服處理交付', '客服處理中', '非即時交付',
   '自訂金額 NT$50–6000', '多張小額', '逐張', '面額合計須達訂單金額',
   'apple-rows', 'apple-add-row', 'proof-apple-total',
-  'CPM2 庫存批量匯入', 'bulk-product', 'bulk-file', 'bulk-text', '預覽筆數',
+  '現貨庫存批量匯入', 'bulk-product', 'bulk-file', 'bulk-text', '預覽筆數',
   'account----password', '送出交付內容',
   'Apple 點數', '銀行匯款', '待確認', '匯款人姓名', '末五碼',
   '不接受代收代付', '金額須與訂單金額完全一致', '備註填訂單編號',
@@ -276,5 +276,11 @@ check('redeem waits for auth restore + stale preview invalidated + copy feedback
   && html.includes('兌換碼已變更，請重新按')
   && html.includes('已複製到剪貼簿'));
 
+check('zl1-gtd product card + image + buy/share/stock-alert + admin selects',
+  html.includes('二代活動車 ZL1 + GTD 帳號') && html.includes('zl1-gtd.jpg')
+  && html.includes('data-buy="cpm2-zl1-gtd"') && html.includes('data-share="cpm2-zl1-gtd"')
+  && html.includes('data-stock-alert="cpm2-zl1-gtd"')
+  && (html.match(/value="cpm2-zl1-gtd"/g) || []).length >= 4
+  && html.includes("'cpm2-zl1-gtd': { name:"));
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
