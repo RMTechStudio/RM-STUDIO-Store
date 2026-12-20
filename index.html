@@ -97,6 +97,13 @@ h2{font-size:1.7rem;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
 .price .was{font-size:1.05rem;color:var(--muted);font-weight:600;text-decoration:line-through;margin-right:8px}
 .price .sale-tag{font-size:.8rem;color:#fff;background:var(--err);border-radius:999px;padding:2px 10px;vertical-align:middle;margin-left:8px;font-weight:700}
 .sale-countdown{color:var(--err);font-size:.92rem;font-weight:700;margin-top:4px}
+.reserve-countdown{background:var(--warn-bg);border:1px solid #f0dcb4;color:#6b4700;
+  border-radius:14px;padding:12px 16px;margin:14px 0;font-weight:700;line-height:1.6}
+.reserve-countdown.urgent,.reserve-countdown.expired{background:var(--err-bg);
+  border-color:#f3c2c2;color:var(--err)}
+.reserve-countdown.inline{background:none;border:0;padding:0;margin:8px 0 0;
+  font-size:.95rem;color:var(--warn)}
+.reserve-countdown.inline.urgent,.reserve-countdown.inline.expired{color:var(--err)}
 .plan .was{text-decoration:line-through;color:var(--muted);font-size:.85em;margin-right:4px}
 .per{color:var(--muted);font-size:.9rem;margin-bottom:16px}
 .card ul{margin:0 0 18px;padding-left:1.2em;color:#3a3a3c;flex:1}
@@ -741,6 +748,7 @@ footer a{color:var(--text)}
       </form>
       <div id="pay-instructions" style="display:none">
         <div class="msg ok" id="pay-order-info"></div>
+        <div class="reserve-countdown" id="pay-countdown" data-countdown-pay="1" role="timer" style="display:none"></div>
         <h3>付款說明</h3>
         <div class="payload" id="pay-instructions-text"></div>
         <div id="usdt-pay-box" style="display:none">
@@ -1315,7 +1323,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.20-2</div>
+    <div class="version">v2026.12.20-3</div>
   </div>
 </footer>
 
@@ -1488,6 +1496,55 @@ if (hours) parts.push(hours + ' 小時');
 if (!days) parts.push(restMins + ' 分鐘');
 return '特價倒數：剩 ' + parts.join(' ');
 }
+/* 待付款訂單保留倒數：全域單一 interval 更新所有 [data-countdown-expires] */
+function formatCountdown(ms) {
+const totalSec = Math.max(0, Math.ceil(ms / 1000));
+const sec = totalSec % 60;
+const mins = Math.floor(totalSec / 60) % 60;
+const hours = Math.floor(totalSec / 3600);
+const pad = (n) => String(n).padStart(2, '0');
+return hours > 0
+? pad(hours) + ':' + pad(mins) + ':' + pad(sec)
+: pad(mins) + ':' + pad(sec);
+}
+function countdownDeadlineText(expiresAt) {
+const d = new Date(Number(expiresAt));
+const pad = (n) => String(n).padStart(2, '0');
+return pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+function reserveCountdownHtml(expiresAt, expiredText) {
+if (!expiresAt) return '';
+return '<div class="reserve-countdown inline" data-countdown-expires="'
++ Number(expiresAt) + '" data-countdown-prefix="⏳ 保留倒數 "'
++ ' data-countdown-suffix="" data-countdown-expired="'
++ (expiredText || '已逾期，請重新整理確認狀態') + '"></div>';
+}
+function updateReserveCountdowns() {
+const now = Date.now();
+$$('[data-countdown-expires]').forEach((el) => {
+const expiresAt = Number(el.dataset.countdownExpires);
+if (!expiresAt) return;
+const remain = expiresAt - now;
+if (remain <= 0) {
+el.textContent = el.dataset.countdownExpired
+|| '已逾期，訂單已自動取消，請重新下單';
+el.classList.add('expired');
+el.classList.remove('urgent');
+if (el.dataset.countdownPay) {
+const proofBtn = $('#proof-submit');
+if (proofBtn) proofBtn.disabled = true;
+const starsLink = $('#stars-pay-link');
+if (starsLink) starsLink.style.display = 'none';
+}
+return;
+}
+el.classList.remove('expired');
+el.classList.toggle('urgent', remain < 5 * 60 * 1000);
+el.textContent = (el.dataset.countdownPrefix || '⏳ 保留倒數 ')
++ formatCountdown(remain) + (el.dataset.countdownSuffix || '');
+});
+}
+setInterval(updateReserveCountdowns, 1000);
 function updateSaleDisplays() {
 $$('[data-price-for]').forEach((el) => {
 const prod = PRODUCTS[el.dataset.priceFor];
@@ -2000,6 +2057,7 @@ let html = '<div class="my-order"><div class="row"><span class="title">'
 + '<div class="meta">下單時間：' + new Date(o.createdAt || o.created_at).toLocaleString('zh-TW')
 + '｜付款方式：' + paymentMethodLabel(o.paymentMethod || o.payment_method) + '</div>'
 + '<div class="meta">' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>'
++ (o.status === 'pending' ? reserveCountdownHtml(o.expiresAt) : '')
 + orderDiscountsHtml(o)
 + orderItemsHtml(o, true);
 const itemTokens = items.some((it) => it.deliveryToken);
@@ -2019,6 +2077,7 @@ return html + '</div>';
 }).join('');
 $$('[data-report-proof]').forEach((btn) => btn.addEventListener('click',
 () => openProofReport(btn.dataset.reportProof)));
+updateReserveCountdowns();
 } catch (err) {
 showMsg('#my-orders-msg', (err && err.message && err.message !== 'load failed')
 ? err.message : '連不上商店伺服器，請稍後再試。', 'err');
@@ -2544,7 +2603,7 @@ if (m[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale
 }
 } catch { /* QR 失敗時仍可複製地址 */ }
 }
-let currentOrder = null; // {id, email, paymentMethod, totalTwd, orderToken, items}
+let currentOrder = null; // {id, email, paymentMethod, totalTwd, orderToken, items, status, expiresAt}
 function checkoutLineItems() {
 const raw = checkoutItems && checkoutItems.length
 ? checkoutItems : [{ productId: selectedProductId, qty: 1 }];
@@ -2799,7 +2858,7 @@ usdtAmount: paymentMethod === 'usdt' ? Math.ceil(total * 100 / 32 - 1e-9) / 100 
 starsAmount: paymentMethod === 'stars' ? starsAmountFor(total) : null,
 starsInvoiceUrl: null,
 memberDiscountTwd: 0, couponDiscountTwd: 0, couponCode: appliedCoupon || '',
-status: 'pending',
+status: 'pending', expiresAt: Date.now() + 30 * 60 * 1000,
 };
 sessionStorage.setItem('rm-demo-order', JSON.stringify(demoOrder));
 currentOrder = { ...demoOrder, orderToken: 'DEMO' };
@@ -2856,6 +2915,7 @@ totalTwd: data.order.totalTwd,
 usdtRate: data.order.usdtRate, usdtAmount: data.order.usdtAmount,
 starsAmount: data.order.starsAmount ?? (data.payment.stars ? data.payment.stars.amount : null),
 starsInvoiceUrl: data.order.starsInvoiceUrl || (data.payment.stars ? data.payment.stars.invoiceUrl : null),
+status: data.order.status || 'pending', expiresAt: data.order.expiresAt || null,
 orderToken: data.payment.orderToken,
 };
 sessionStorage.setItem('rm-last-order', JSON.stringify(
@@ -2896,6 +2956,26 @@ $('#pay-order-info').textContent = '訂單編號：' + currentOrder.id
 : currentOrderMadeFlags().any
 ? '（請於期限內付款並回報；含客服處理交付品項，付款確認後請稍候客服通知）'
 : '（現貨已保留，請於期限內付款並回報）');
+const payCd = $('#pay-countdown');
+const proofBtn = $('#proof-submit');
+if (proofBtn) proofBtn.disabled = false;
+if (payCd && currentOrder.expiresAt
+&& (!currentOrder.status || currentOrder.status === 'pending')) {
+const made = currentOrderMadeFlags();
+payCd.dataset.countdownExpires = Number(currentOrder.expiresAt);
+payCd.dataset.countdownPrefix = made.any
+? '⏳ 訂單保留倒數 ' : '⏳ 現貨保留倒數 ';
+payCd.dataset.countdownSuffix = '（請於 '
++ countdownDeadlineText(currentOrder.expiresAt) + ' 前'
++ (currentOrder.paymentMethod === 'stars'
+? '完成星星付款' : '完成付款並回報')
++ '，逾期訂單自動取消' + (made.all ? '' : '、庫存釋放') + '）';
+payCd.dataset.countdownExpired = '已逾期，訂單已自動取消，請重新下單';
+payCd.style.display = '';
+} else if (payCd) {
+payCd.removeAttribute('data-countdown-expires');
+payCd.style.display = 'none';
+}
 $('#pay-instructions-text').textContent = text;
 $('#proof-bank').style.display = currentOrder.paymentMethod === 'bank' ? '' : 'none';
 $('#proof-apple').style.display = currentOrder.paymentMethod === 'apple' ? '' : 'none';
@@ -2943,6 +3023,7 @@ link.style.display = 'none';
 } else {
 starsBox.style.display = 'none';
 }
+updateReserveCountdowns();
 window.scrollTo({ top: 0 });
 }
 
@@ -3271,11 +3352,15 @@ showProofDone(proofDoneText());
 } catch (err) {
 showProofError((err && err.message) || '送出失敗，請確認資料後再試，或聯絡客服協助。');
 } finally {
-btn.disabled = false;
+btn.disabled = !!(currentOrder && currentOrder.expiresAt
+&& (!currentOrder.status || currentOrder.status === 'pending')
+&& Date.now() >= Number(currentOrder.expiresAt));
 btn.textContent = '送出付款資訊';
 }
 }
 function showProofDone(text) {
+const payCd = $('#pay-countdown');
+if (payCd) { payCd.removeAttribute('data-countdown-expires'); payCd.style.display = 'none'; }
 $('#proof-form').style.display = 'none';
 $('#proof-done').style.display = '';
 $('#proof-done-text').textContent = text;
@@ -3295,6 +3380,7 @@ totalTwd: o.totalTwd ?? o.total_twd,
 usdtRate: o.usdtRate ?? o.usdt_rate, usdtAmount: o.usdtAmount ?? o.usdt_amount,
 starsAmount: o.starsAmount ?? o.stars_amount ?? null,
 starsInvoiceUrl: (o.starsPayment && o.starsPayment.invoiceUrl) || o.starsInvoiceUrl || null,
+status: o.status || 'pending', expiresAt: o.expiresAt ?? o.expires_at ?? null,
 orderToken: (last && last.id === o.id && last.orderToken) || '',
 };
 proofReportActive = true; // 先立旗標：改 hash 觸發的 hashchange→route 不可重置證明表單
@@ -3350,11 +3436,13 @@ const demo = JSON.parse(sessionStorage.getItem('rm-demo-order') || 'null');
 if (demo && demo.id === orderId) {
 let html = '<div class="msg info">示範訂單 ' + escHtml(demo.id) + '：' + nt(demo.totalTwd)
 + '｜狀態：' + escHtml(STATUS_TEXT[demo.status] || demo.status || '待付款') + '（模擬資料）</div>'
++ (demo.status === 'pending' ? reserveCountdownHtml(demo.expiresAt) : '')
 + orderDiscountsHtml(demo) + orderItemsHtml(demo, false);
 if (demo.status === 'delivered') {
 html += '<p style="margin-top:14px"><a class="btn" href="#/delivery?token=DEMO">開啟交付頁面（示範）</a></p>';
 }
 box.innerHTML = html;
+updateReserveCountdowns();
 $('#status-msg').className = 'msg';
 } else {
 showMsg('#status-msg', '示範模式：查無此訂單。正式上線後可查詢真實訂單。', 'info');
@@ -3387,6 +3475,7 @@ let html = '<div class="summary"><div class="row"><span>狀態</span>'
 + '<div class="row"><span></span><span class="sub">'
 + escHtml(STATUS_TEXT[o.status] || o.status) + '</span></div>'
 + '<div class="row"><span>金額</span><span>' + nt(o.totalTwd ?? o.total_twd) + '</span></div></div>'
++ (o.status === 'pending' ? reserveCountdownHtml(o.expiresAt) : '')
 + orderDiscountsHtml(o)
 + orderItemsHtml(o, true);
 const items = orderItemsOf(o);
@@ -3404,6 +3493,7 @@ else if (o.status === 'pending') {
 html += '<p class="sub" style="margin-top:14px">尚未完成付款回報。請登入下單帳號後至<a href="#/my-orders">我的訂單</a>回報付款，或聯絡客服協助。</p>';
 }
 box.innerHTML = html;
+updateReserveCountdowns();
 $$('[data-report-proof]').forEach((btn) => btn.addEventListener('click',
 () => openProofReport(btn.dataset.reportProof)));
 $('#status-msg').className = 'msg';
