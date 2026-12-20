@@ -7,8 +7,8 @@ import {
   handleRequest, isCertProductId, newebpayEncrypt, newebpayTradeSha,
   normalizeSignTool, normalizeTronAddress, normalizeTxId, normalizeUdid,
   generateRedemptionCode, normalizeRedemptionCode,
-  parseBulkInventory, sanitizeDeliveryFilename, telegramWebhookSecret,
-  usdtAmountFor, verifyFirebaseIdToken,
+  parseBulkInventory, sanitizeDeliveryFilename, starsAmountFor,
+  telegramWebhookSecret, usdtAmountFor, verifyFirebaseIdToken,
 } from '../src/index.js';
 
 const NOW = 1_700_000_000_000;
@@ -54,6 +54,7 @@ class FakeD1 {
     this.products = [
       { id: 'cpm2-300', name: 'CPM2 成品號', variant_label: '標準版', price_twd: 300, active: 1, sort: 10, fulfillment: 'stock' },
       { id: 'cpm2-500', name: 'CPM2 成品號', variant_label: '推薦版', price_twd: 500, active: 1, sort: 11, fulfillment: 'stock' },
+      { id: 'cpm2-zl1-gtd', name: '二代活動車 ZL1 + GTD 帳號', variant_label: '兩台活動車', price_twd: 160, active: 1, sort: 12, fulfillment: 'stock' },
       { id: 'disney-30', name: 'Disney+ 共享獨立位置', variant_label: '30 天', price_twd: 99, active: 1, sort: 20, fulfillment: 'made_to_order' },
       { id: 'cert-iphone-35', name: 'iOS 個人證書（iPhone）', variant_label: '保固 35 天', price_twd: 199, active: 1, sort: 40, fulfillment: 'made_to_order' },
       { id: 'cert-iphone-180', name: 'iOS 個人證書（iPhone）', variant_label: '保固 180 天', price_twd: 299, active: 1, sort: 41, fulfillment: 'made_to_order' },
@@ -136,6 +137,17 @@ class FakeD1 {
     };
 
 
+    // --- v21 telegram stars ---
+    if (sql.includes('/*v21-probe')) {
+      if (this.noV21) throw new Error('no such column: stars_amount');
+      return null;
+    }
+    if (sql.includes('/*stars-payment-claim*/')) {
+      const o = ord.find((x) => x.id === p[1]);
+      if (!o || o.status !== 'pending' || o.stars_charge_id) return 0;
+      o.status = 'awaiting_confirmation'; o.stars_charge_id = p[0];
+      return 1;
+    }
     // --- v19 redemption codes ---
     if (sql.includes('/*v19-probe')) {
       if (this.noV19) throw new Error('no such table: redemption_codes');
@@ -444,6 +456,21 @@ class FakeD1 {
     if (sql.includes('/*expiring-orders*/')) {
       return ord.filter((o) => o.status === 'pending' && o.expires_at < p[0])
         .map((o) => ({ id: o.id }));
+    }
+    if (sql.includes('/*order-insert-v21*/')) {
+      ord.push({
+        id: p[0], product_id: p[1], email: p[2], contact: p[3], payment_method: p[4],
+        amount_twd: p[5], fee_twd: p[6], total_twd: p[7], status: p[8],
+        merchant_order_no: p[9], delivery_token_hash: null,
+        payment_proof_enc: null, payment_proof_iv: null, proof_submitted_at: null,
+        created_at: p[10], paid_at: null, expires_at: p[11], order_token_hash: p[12],
+        user_uid: p[13] ?? null, subtotal_twd: p[14], member_discount_twd: p[15],
+        coupon_discount_twd: p[16], coupon_code: p[17], udid: p[18] ?? null, sign_tool: p[19] ?? null,
+        usdt_rate: p[20] ?? null, usdt_amount: p[21] ?? null, usdt_address: p[22] ?? null, tx_id: null,
+        stars_amount: p[23] ?? null, stars_invoice_url: p[24] ?? null, stars_charge_id: null,
+        proof_submit_count: 0, proof_upload_count: 0,
+      });
+      return 1;
     }
     if (sql.includes('/*order-insert-v11*/')) {
       ord.push({
@@ -3575,4 +3602,361 @@ test('redeem: disney goes to procuring; unverified email + blacklist blocked', a
   const ok = await userReq(env, '/api/redeem', { body: { code } });
   assert.equal(ok.res.status, 201, JSON.stringify(ok.data));
   assert.equal(ok.data.order.status, 'procuring');
+});
+
+// ------------------------------------------------- v21 Telegram 星星付款
+function starsEnv() {
+  const env = makeEnv();
+  env.TELEGRAM_BOT_TOKEN = 'test-bot-token';
+  env.TELEGRAM_CHAT_ID = '12345';
+  return env;
+}
+// Telegram Bot API mock: createInvoiceLink 回付款連結、setWebhook 可控制
+// 成功/失敗，其餘方法 ok。calls 記錄 {url, body} 供斷言。
+function stubTelegram(calls, { invoiceOk = true, webhookOk = true } = {}) {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('googleapis.com')) return prevFetch(url, opts);
+    const body = JSON.parse(opts.body);
+    calls.push({ url: String(url), body });
+    if (String(url).includes('/createInvoiceLink')) {
+      return new Response(JSON.stringify(invoiceOk
+        ? { ok: true, result: 'https://t.me/invoice/test-link' }
+        : { ok: false, description: 'Bad Request: test failure' }),
+        { status: invoiceOk ? 200 : 400 });
+    }
+    if (String(url).includes('/setWebhook')) {
+      return new Response(JSON.stringify(webhookOk
+        ? { ok: true, result: true }
+        : { ok: false, description: 'Bad Request: webhook test failure' }),
+        { status: webhookOk ? 200 : 400 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: true }),
+      { status: 200 });
+  };
+  return () => { globalThis.fetch = prevFetch; };
+}
+async function starsWebhook(env, update, now = NOW) {
+  const secret = await telegramWebhookSecret(env);
+  const res = await handleRequest(req('/api/telegram/webhook', {
+    method: 'POST',
+    headers: { 'x-telegram-bot-api-secret-token': secret },
+    body: update,
+  }), env, now);
+  return { res, data: await res.json().catch(() => ({})) };
+}
+const preCheckout = (orderId, amount, currency = 'XTR') => ({
+  pre_checkout_query: { id: 'pcq-1', from: { id: 999 }, currency,
+    total_amount: amount, invoice_payload: orderId },
+});
+const starsPaid = (orderId, amount, chargeId = 'charge-1', currency = 'XTR') => ({
+  message: { message_id: 1, chat: { id: 999 }, successful_payment: {
+    currency, total_amount: amount, invoice_payload: orderId,
+    telegram_payment_charge_id: chargeId,
+    provider_payment_charge_id: '',
+  } },
+});
+
+test('stars: starsAmountFor conversion (300->750, 500->1250, ceil)', () => {
+  assert.equal(starsAmountFor(300), 750);
+  assert.equal(starsAmountFor(500), 1250);
+  assert.equal(starsAmountFor(160), 400);
+  assert.equal(starsAmountFor(285), 713); // 折扣後總額 285 × 2.5 = 712.5 進位
+  assert.equal(starsAmountFor(1), 3);
+  assert.equal(starsAmountFor(0), null);
+  assert.equal(starsAmountFor(-5), null);
+});
+
+test('stars: CPM2 order creates invoice link, locks stars amount, reserves stock', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    const pub = await (await handleRequest(req('/api/products'), env, NOW)).json();
+    assert.equal(pub.starsEnabled, true);
+    const { res, data } = await createOrder(env,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    assert.equal(res.status, 201, JSON.stringify(data));
+    assert.equal(data.payment.mode, 'telegram_stars');
+    assert.deepEqual(data.payment.stars,
+      { amount: 750, invoiceUrl: 'https://t.me/invoice/test-link' });
+    assert.match(data.payment.nextStep, /自動發號/);
+    assert.match(data.payment.nextStep, /不用上傳付款證明/);
+    assert.equal(data.order.starsAmount, 750);
+    const invoiceCall = calls.find((c) => c.url.includes('/createInvoiceLink'));
+    assert.ok(invoiceCall, 'createInvoiceLink called');
+    assert.equal(invoiceCall.body.currency, 'XTR');
+    assert.ok(!('provider_token' in invoiceCall.body), 'no provider_token');
+    assert.deepEqual(invoiceCall.body.prices,
+      [{ label: 'CPM2 成品號', amount: 750 }]);
+    assert.equal(invoiceCall.body.payload, data.order.id);
+    assert.ok(invoiceCall.body.title.length <= 32);
+    assert.ok(invoiceCall.body.description.length <= 255);
+    assert.ok(!invoiceCall.body.description.includes('buyer@example.test'),
+      'invoice 不放客人個資');
+    const row = env.DB.orders[0];
+    assert.equal(row.payment_method, 'stars');
+    assert.equal(row.stars_amount, 750);
+    assert.equal(row.stars_invoice_url, 'https://t.me/invoice/test-link');
+    assert.equal(env.DB.inventory[0].status, 'reserved');
+    assert.equal(env.DB.inventory[0].reserved_order_id, data.order.id);
+    // webhook 自動註冊一次（allowed_updates 含星星付款事件），第二單不重註冊
+    const hooks = () => calls.filter((c) => c.url.includes('/setWebhook'));
+    assert.equal(hooks().length, 1);
+    assert.deepEqual(hooks()[0].body.allowed_updates,
+      ['callback_query', 'pre_checkout_query', 'message']);
+    await addInventory(env, 'cpm2-500', { account: 's2', password: 'p2' });
+    const second = await createOrder(env,
+      { productId: 'cpm2-500', paymentMethod: 'stars',
+        email: 'second@example.test' });
+    assert.equal(second.res.status, 201, JSON.stringify(second.data));
+    assert.equal(second.data.payment.stars.amount, 1250);
+    assert.equal(hooks().length, 1, 'settings 旗標避免每單重註冊');
+    // 我的訂單：pending 星星訂單有付款連結、不可回報證明
+    const mine = await userReq(env, '/api/my/orders',
+      { method: 'GET', uid: 'uid-buyer@example.test' });
+    const myStars = mine.data.orders.find((o) => o.id === data.order.id);
+    assert.equal(myStars.starsAmount, 750);
+    assert.deepEqual(myStars.starsPayment,
+      { amount: 750, invoiceUrl: 'https://t.me/invoice/test-link' });
+    assert.ok(!myStars.canReportProof);
+    // 後台訂單列表看得到星星金額與連結
+    const admin = await adminReq11(env, '/api/admin/orders');
+    const adminStars = admin.data.orders.find((o) => o.id === data.order.id);
+    assert.equal(adminStars.starsAmount, 750);
+    assert.equal(adminStars.starsPayment.invoiceUrl,
+      'https://t.me/invoice/test-link');
+  } finally { restore(); }
+});
+
+test('stars: non-CPM2 and mixed carts are rejected, no order created', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    await addInventory(env, 'cpm2-zl1-gtd', { account: 'z1', password: 'p1' });
+    for (const body of [
+      { items: [{ productId: 'disney-30', qty: 1 }], paymentMethod: 'stars' },
+      { items: [{ productId: 'cpm2-zl1-gtd', qty: 1 }], paymentMethod: 'stars' },
+      { items: [{ productId: 'cpm2-300', qty: 1 },
+        { productId: 'disney-30', qty: 1 }], paymentMethod: 'stars' },
+      { items: [{ productId: 'cert-iphone-35', qty: 1 }], paymentMethod: 'stars',
+        udid: '00008110-001A2B3C4D5E6F70', signTool: 'files-only' },
+    ]) {
+      const r = await userReq(env, '/api/orders', { body });
+      assert.equal(r.res.status, 400, JSON.stringify(r.data));
+      assert.equal(r.data.error, 'stars_cpm2_only');
+      assert.match(r.data.message, /僅開放 CPM2 成品號/);
+    }
+    assert.equal(env.DB.orders.length, 0, '未建單');
+    assert.ok(env.DB.inventory.every((i) => i.status === 'available'),
+      '未保留庫存');
+    assert.ok(!calls.some((c) => c.url.includes('/createInvoiceLink')),
+      '拒絕時不建立 invoice');
+  } finally { restore(); }
+});
+
+test('stars: before migration or without bot token rejected, other methods fine', async () => {
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    const noMig = starsEnv();
+    noMig.DB.noV21 = true;
+    await addInventory(noMig, 'cpm2-300', { account: 's1', password: 'p1' });
+    const pub = await (await handleRequest(req('/api/products'), noMig, NOW)).json();
+    assert.equal(pub.starsEnabled, false);
+    const r1 = await createOrder(noMig,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    assert.equal(r1.res.status, 503, JSON.stringify(r1.data));
+    assert.equal(r1.data.error, 'stars_not_available');
+    assert.match(r1.data.message, /migration-v21/);
+    assert.equal(noMig.DB.orders.length, 0);
+    assert.equal(noMig.DB.inventory[0].status, 'available');
+    // 其他付款方式不受影響
+    const bank = await createOrder(noMig, { productId: 'cpm2-300' });
+    assert.equal(bank.res.status, 201, JSON.stringify(bank.data));
+
+    const noToken = makeEnv(); // 無 TELEGRAM_BOT_TOKEN
+    await addInventory(noToken, 'cpm2-300', { account: 's1', password: 'p1' });
+    const pub2 = await (await handleRequest(req('/api/products'), noToken, NOW)).json();
+    assert.equal(pub2.starsEnabled, false);
+    const r2 = await createOrder(noToken,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    assert.equal(r2.res.status, 503, JSON.stringify(r2.data));
+    assert.equal(r2.data.error, 'stars_not_available');
+    assert.match(r2.data.message, /Telegram bot/);
+    assert.equal(noToken.DB.orders.length, 0);
+    assert.equal(noToken.DB.inventory[0].status, 'available');
+  } finally { restore(); }
+});
+
+test('stars: createInvoiceLink failure creates no order and reserves nothing', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls, { invoiceOk: false });
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    const { res, data } = await createOrder(env,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    assert.equal(res.status, 502, JSON.stringify(data));
+    assert.equal(data.error, 'stars_invoice_failed');
+    assert.match(data.message, /尚未建立訂單/);
+    assert.equal(env.DB.orders.length, 0);
+    assert.equal(env.DB.inventory[0].status, 'available');
+  } finally { restore(); }
+});
+
+test('stars: webhook registration failure does not block order, admin notified', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls, { webhookOk: false });
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    const { res, data } = await createOrder(env,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    assert.equal(res.status, 201, JSON.stringify(data));
+    assert.ok(calls.some((c) => c.url.includes('/sendMessage')
+      && c.body.text.includes('webhook 註冊失敗')), '失敗有通知管理員、不靜默');
+  } finally { restore(); }
+});
+
+test('stars: pre_checkout accepts valid, rejects amount mismatch / expired / non-pending', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    const { data } = await createOrder(env,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    const answers = () => calls.filter(
+      (c) => c.url.includes('/answerPreCheckoutQuery')).map((c) => c.body);
+
+    const ok = await starsWebhook(env, preCheckout(data.order.id, 750));
+    assert.equal(ok.res.status, 200);
+    assert.equal(ok.data.accepted, true);
+    assert.deepEqual(answers().at(-1),
+      { pre_checkout_query_id: 'pcq-1', ok: true });
+
+    const badAmount = await starsWebhook(env, preCheckout(data.order.id, 749));
+    assert.equal(badAmount.data.accepted, false);
+    assert.equal(answers().at(-1).ok, false);
+    assert.match(answers().at(-1).error_message, /金額/);
+
+    const badCurrency = await starsWebhook(
+      env, preCheckout(data.order.id, 750, 'USD'));
+    assert.equal(badCurrency.data.accepted, false);
+
+    const unknown = await starsWebhook(env, preCheckout('no-such-order', 750));
+    assert.equal(unknown.data.accepted, false);
+    assert.match(answers().at(-1).error_message, /訂單不存在/);
+
+    // 已逾期（expires_at 已過）拒絕
+    const expired = await starsWebhook(env, preCheckout(data.order.id, 750),
+      NOW + 31 * 60 * 1000);
+    assert.equal(expired.data.accepted, false);
+    assert.match(answers().at(-1).error_message, /逾期/);
+
+    // 付款完成後再 pre_checkout（非 pending）拒絕，避免重複付款
+    await starsWebhook(env, starsPaid(data.order.id, 750));
+    assert.equal(env.DB.orders[0].status, 'delivered');
+    const again = await starsWebhook(env, preCheckout(data.order.id, 750));
+    assert.equal(again.data.accepted, false);
+    assert.match(answers().at(-1).error_message, /不要重複付款/);
+  } finally { restore(); }
+});
+
+test('stars: successful_payment auto-delivers, duplicate webhook idempotent', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-500', { account: 's1', password: 'p1' });
+    const { data } = await createOrder(env,
+      { productId: 'cpm2-500', paymentMethod: 'stars' });
+    const paid = await starsWebhook(env, starsPaid(data.order.id, 1250));
+    assert.equal(paid.res.status, 200, JSON.stringify(paid.data));
+    assert.equal(paid.data.status, 'delivered');
+    assert.equal(env.DB.orders[0].status, 'delivered');
+    assert.equal(env.DB.orders[0].stars_charge_id, 'charge-1');
+    assert.equal(env.DB.deliveries.length, 1);
+    assert.equal(env.DB.inventory[0].status, 'delivered');
+    assert.ok(calls.some((c) => c.url.includes('/sendMessage')
+      && c.body.text.includes('Telegram 星星已收款')
+      && c.body.text.includes('已自動發號')), '通知管理員已收款發號');
+    // 我的訂單看得到交付連結
+    const mine = await userReq(env, '/api/my/orders',
+      { method: 'GET', uid: 'uid-buyer@example.test' });
+    assert.equal(mine.data.orders[0].status, 'delivered');
+    assert.ok(mine.data.orders[0].items[0].deliveryToken);
+    assert.ok(!mine.data.orders[0].starsPayment, '已交付不再顯示付款連結');
+
+    // 同 charge_id 重送 webhook：冪等，不重複發號
+    const dup = await starsWebhook(env, starsPaid(data.order.id, 1250));
+    assert.equal(dup.data.duplicate, true);
+    assert.equal(env.DB.deliveries.length, 1);
+
+    // 不同 charge_id 重複付款：不發號、通知人工退款
+    const dupPay = await starsWebhook(
+      env, starsPaid(data.order.id, 1250, 'charge-2'));
+    assert.equal(dupPay.data.duplicatePayment, true);
+    assert.equal(env.DB.deliveries.length, 1, '不重複發號');
+    assert.equal(env.DB.orders[0].stars_charge_id, 'charge-1',
+      '原 charge_id 不被覆寫');
+    assert.ok(calls.some((c) => c.url.includes('/sendMessage')
+      && c.body.text.includes('重複付款')
+      && c.body.text.includes('人工退款')), '通知管理員人工退款');
+  } finally { restore(); }
+});
+
+test('stars: successful_payment amount mismatch does not deliver, admin notified', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-300', { account: 's1', password: 'p1' });
+    const { data } = await createOrder(env,
+      { productId: 'cpm2-300', paymentMethod: 'stars' });
+    const bad = await starsWebhook(env, starsPaid(data.order.id, 100));
+    assert.equal(bad.data.mismatch, true);
+    assert.equal(env.DB.orders[0].status, 'pending');
+    assert.equal(env.DB.orders[0].stars_charge_id, null);
+    assert.equal(env.DB.deliveries.length, 0);
+    assert.ok(calls.some((c) => c.url.includes('/sendMessage')
+      && c.body.text.includes('金額不符')), '通知管理員金額不符');
+    // 金額正確的付款之後仍可正常發號
+    const ok = await starsWebhook(env, starsPaid(data.order.id, 750));
+    assert.equal(ok.data.status, 'delivered');
+    assert.equal(env.DB.deliveries.length, 1);
+  } finally { restore(); }
+});
+
+test('stars: callback_query confirm flow still works alongside stars updates', async () => {
+  const env = starsEnv();
+  const calls = [];
+  const restore = stubTelegram(calls);
+  try {
+    await addInventory(env, 'cpm2-500', { account: 'a1', password: 'p1' });
+    const { data } = await createOrder(env); // bank
+    await submitProof(env, data.order,
+      { lastFive: '12345', amount: 500, paidAtText: '12/20 15:00', payerName: '王小明' });
+    const secret = await telegramWebhookSecret(env);
+    const res = await handleRequest(req('/api/telegram/webhook', {
+      method: 'POST',
+      headers: { 'x-telegram-bot-api-secret-token': secret },
+      body: { callback_query: { id: 'cb-stars', data: `confirm:${data.order.id}`,
+        message: { message_id: 9, chat: { id: 12345 }, text: '付款證明待確認' } } },
+    }), env, NOW);
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).status, 'delivered');
+    assert.equal(env.DB.deliveries.length, 1);
+    // enable-webhook 註冊的 allowed_updates 含星星事件
+    const enable = await adminReq11(env, '/api/admin/telegram/enable-webhook',
+      { method: 'POST', body: {} });
+    assert.equal(enable.res.status, 200, JSON.stringify(enable.data));
+    const setHook = calls.filter((c) => c.url.includes('/setWebhook')).at(-1);
+    assert.deepEqual(setHook.body.allowed_updates,
+      ['callback_query', 'pre_checkout_query', 'message']);
+  } finally { restore(); }
 });
