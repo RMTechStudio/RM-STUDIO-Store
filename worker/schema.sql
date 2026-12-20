@@ -221,6 +221,7 @@ CREATE INDEX IF NOT EXISTS idx_delivery_files_order ON delivery_files(order_id);
 INSERT OR IGNORE INTO products (id, name, variant_label, price_twd, active, sort, fulfillment) VALUES
   ('cpm2-300',   'CPM2 成品號',        '標準版',   300, 1, 10, 'stock'),
   ('cpm2-500',   'CPM2 成品號',        '推薦版',   500, 1, 11, 'stock'),
+  ('cpm2-zl1-gtd','二代活動車 ZL1 + GTD 帳號','兩台活動車',160, 1, 12, 'stock'),
   ('disney-30',  'Disney+ 共享獨立位置', '30 天',    99, 1, 20, 'made_to_order'),
   ('disney-90',  'Disney+ 共享獨立位置', '90 天',   249, 1, 21, 'made_to_order'),
   ('disney-180', 'Disney+ 共享獨立位置', '180 天',  399, 1, 22, 'made_to_order'),
