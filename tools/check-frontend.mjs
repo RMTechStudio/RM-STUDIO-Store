@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.20-2',
+  'v2026.12.20-3',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -305,5 +305,54 @@ check('stars public copy scoped to CPM2 only + refund to original account',
   && html.includes('應付星星數為訂單總額 × 2.5')
   && !html.includes('所有商品都可以用星星')
   && !html.includes('Disney+ 可以用星星'));
+// v2026.12.20-3 待付款訂單保留倒數
+check('reserve countdown core: single interval + format + urgent + expired',
+  html.includes('function formatCountdown')
+  && html.includes('function updateReserveCountdowns')
+  && html.includes('function reserveCountdownHtml')
+  && (html.match(/setInterval\(updateReserveCountdowns, 1000\)/g) || []).length === 1
+  && html.includes('[data-countdown-expires]')
+  && html.includes('remain < 5 * 60 * 1000')
+  && html.includes("classList.toggle('urgent'")
+  && html.includes('.reserve-countdown.urgent'));
+check('reserve countdown on pay page with wording variants',
+  html.includes('id="pay-countdown"')
+  && html.includes('data-countdown-pay="1"')
+  && html.includes('⏳ 現貨保留倒數 ')
+  && html.includes('⏳ 訂單保留倒數 ')
+  && html.includes('完成星星付款')
+  && html.includes('完成付款並回報')
+  && html.includes('逾期訂單自動取消')
+  && html.includes('countdownDeadlineText(currentOrder.expiresAt)'));
+check('reserve countdown expiry disables proof submit + stars link',
+  html.includes('已逾期，訂單已自動取消，請重新下單')
+  && html.includes("const proofBtn = $('#proof-submit');")
+  && html.includes('proofBtn.disabled = true')
+  && html.includes("const starsLink = $('#stars-pay-link');")
+  && html.includes("starsLink.style.display = 'none'"));
+check('reserve countdown in my-orders + order status (pending only)',
+  (html.match(/o\.status === 'pending' \? reserveCountdownHtml\(o\.expiresAt\)/g) || []).length >= 2
+  && html.includes('⏳ 保留倒數 ')
+  && html.includes('已逾期，請重新整理確認狀態'));
+check('currentOrder carries expiresAt (real + demo + proof report)',
+  html.includes('expiresAt: data.order.expiresAt')
+  && html.includes('expiresAt: Date.now() + 30 * 60 * 1000')
+  && html.includes('expiresAt: o.expiresAt ?? o.expires_at ?? null'));
+{
+  const start = html.indexOf('function formatCountdown');
+  const end = html.indexOf('function countdownDeadlineText');
+  let fmt = null;
+  try {
+    fmt = new Function(html.slice(start, end) + '; return formatCountdown;')();
+  } catch { fmt = null; }
+  check('formatCountdown mm:ss / hh:mm:ss values',
+    !!fmt
+    && fmt(29 * 60000 + 59000) === '29:59'
+    && fmt(5 * 60000 + 3000) === '05:03'
+    && fmt(1000) === '00:01'
+    && fmt(3661000) === '01:01:01'
+    && fmt(2 * 3600000) === '02:00:00'
+    && fmt(0) === '00:00');
+}
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
