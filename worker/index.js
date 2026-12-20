@@ -1,6 +1,7 @@
 // RM STUDIO store — Cloudflare Worker backend (v2026.12.16-1)
 //
-// Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20):
+// Semi-automatic digital-goods flow (payment methods: 銀行匯款 / Apple 點數 / USDT TRC20 /
+// Telegram 星星 Stars（僅 CPM2 成品號，bot invoice 付款後 webhook 自動發號）):
 //   POST /api/orders                     (Firebase ID token) create order + reserve item
 //   GET  /api/my/orders                  (Firebase ID token) signed-in user's orders
 //   POST /api/orders/:id/proof-image     buyer uploads 匯款明細截圖 / Apple 序號照片 (private R2, order token)
@@ -42,6 +43,7 @@
 //   GET/POST/DELETE /api/admin/blacklist[/:id] (admin) 黑名單管理
 //   POST /api/admin/telegram/enable-webhook (admin) setWebhook 啟用按鈕確認
 //   POST /api/telegram/webhook           Telegram callback（secret header + chat id 驗證）
+//                                        + Stars pre_checkout_query / successful_payment（secret header 驗證）
 // Notifications (all optional, disabled when env unset): Telegram
 // (TELEGRAM_BOT_TOKEN+TELEGRAM_CHAT_ID) and/or Resend email
 // (RESEND_API_KEY+NOTIFY_EMAIL, optional RESEND_FROM) for new orders,
@@ -51,7 +53,25 @@
 // Secrets come ONLY from env (wrangler secret / .dev.vars). Nothing real is
 // hard-coded here. See ../.dev.vars.example and ../../README.md.
 
-const PAYMENT_METHODS = new Set(['bank', 'apple', 'usdt']); // 銀行匯款 / Apple 點數 / USDT (TRC20)
+const PAYMENT_METHODS = new Set(['bank', 'apple', 'usdt', 'stars']); // 銀行匯款 / Apple 點數 / USDT (TRC20) / Telegram 星星
+// Telegram 星星（Stars）付款：先只開放 CPM2 成品號試水溫。應付星星數 =
+// ceil(訂單總額 × 2.5)（300→750、500→1250；提現值約 NT$0.416/顆，
+// 多出的約 4% cover TON 提現換匯成本）。客人點 invoice link 跳 Telegram
+// 付款，bot webhook 收到 successful_payment 後自動確認發號，不用回報證明。
+export const STARS_PRODUCT_IDS = new Set(['cpm2-300', 'cpm2-500']);
+export function starsAmountFor(totalTwd) {
+  const t = Number(totalTwd);
+  if (!Number.isFinite(t) || t <= 0) return null;
+  return Math.ceil(t * 2.5 - 1e-9);
+}
+export function starsPaymentView(order) {
+  if (!order || order.payment_method !== 'stars') return null;
+  return {
+    amount: order.stars_amount != null ? Number(order.stars_amount)
+      : starsAmountFor(order.total_twd),
+    invoiceUrl: order.stars_invoice_url || null,
+  };
+}
 const DEFAULT_RESERVE_MINUTES = 30;
 const PROOF_HOLD_HOURS = 24; // reservation extension once payment proof is submitted
 const PROOF_IMAGE_MAX_BYTES = 3 * 1024 * 1024; // 3MB
@@ -101,6 +121,7 @@ export function paymentMethodLabel(method) {
   return method === 'bank' ? '銀行匯款'
     : method === 'apple' ? 'Apple 點數'
     : method === 'usdt' ? 'USDT (TRC20)'
+    : method === 'stars' ? 'Telegram 星星'
     : method === 'redeem' ? '兌換碼' : String(method || '');
 }
 
@@ -789,11 +810,14 @@ async function handleMyOrders(env, request, now) {
         WHERE user_uid IS NULL AND lower(email) = lower(?)`
     ).bind(user.uid, user.email).run();
   }
+  const v21 = await hasV21(env, now);
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.product_id, o.email, o.payment_method, o.total_twd,
             o.amount_twd, o.status, o.created_at, o.expires_at,
             o.merchant_order_no, o.udid, o.sign_tool,
             o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id, o.redeem_code_id,
+            ${v21 ? 'o.stars_amount, o.stars_invoice_url, o.stars_charge_id'
+              : 'NULL AS stars_amount, NULL AS stars_invoice_url, NULL AS stars_charge_id'},
             p.name AS product_name, p.variant_label AS variant_label,
             p.fulfillment AS fulfillment
        FROM orders o LEFT JOIN products p ON p.id = o.product_id
@@ -822,6 +846,9 @@ async function handleMyOrders(env, request, now) {
       signTool: o.sign_tool || null,
       signToolLabel: signToolLabel(o.sign_tool),
       redeemCodeId: o.redeem_code_id || null,
+      starsAmount: o.stars_amount ?? null,
+      starsInvoiceUrl: o.stars_invoice_url || null,
+      starsChargeId: o.stars_charge_id || null,
       status: o.status,
       createdAt: o.created_at,
       expiresAt: o.expires_at,
@@ -832,6 +859,13 @@ async function handleMyOrders(env, request, now) {
       out.paymentInstructions = pi.instructions;
       out.paymentRules = pi.rules;
       if (pi.usdt) out.usdtPayment = pi.usdt;
+    }
+    if (o.payment_method === 'stars' && o.status === 'pending'
+        && o.expires_at >= now && o.stars_invoice_url) {
+      out.starsPayment = starsPaymentView(o);
+      const pi = paymentInstructionsFor(env, o);
+      out.paymentInstructions = pi.instructions;
+      out.paymentRules = pi.rules;
     }
     out.items = await orderItemsView(env, o, now);
     const firstToken = out.items.find((i) => i.deliveryToken);
@@ -1039,6 +1073,9 @@ function orderNotifyLines(env, order, itemsText) {
     order.payment_method ? `付款方式：${paymentMethodLabel(order.payment_method)}` : '',
     order.payment_method === 'usdt' && order.usdt_amount != null
       ? `應付：${Number(order.usdt_amount).toFixed(2)} USDT（匯率 1 USDT = NT$${order.usdt_rate}，TRC20）` : '',
+    order.payment_method === 'stars' && order.stars_amount != null
+      ? `應付：${order.stars_amount} 顆 Telegram 星星` : '',
+    order.stars_charge_id ? `Stars 交易編號：${order.stars_charge_id}` : '',
     order.tx_id ? `TxID：${order.tx_id}` : '',
     order.tx_id ? `查鏈：https://tronscan.org/#/transaction/${order.tx_id}` : '',
     order.usdt_verified ? `查鏈結果：${usdtVerifyLabel(order.usdt_verified)}${order.usdt_verify_note ? '（' + order.usdt_verify_note + '）' : ''}` : '',
@@ -1410,6 +1447,67 @@ function migrationRequiredV19(what) {
   return json({ error: 'migration_required',
     message: `${what}需先執行 migration-v19-redemption-codes.sql。` }, 503);
 }
+
+// ------------------------------------------- v21 Telegram 星星付款
+// migration-v21-telegram-stars.sql adds orders.stars_amount /
+// stars_charge_id / stars_invoice_url + 'stars' in the payment_method
+// CHECK. Probe (cached 60s): before the migration (or without a bot token /
+// PUBLIC_API_BASE for the webhook) Stars checkout is refused with a clear
+// Chinese error and no order/reservation is created; other payment
+// methods keep working. /api/products exposes starsEnabled for the UI.
+const v21Cache = new WeakMap();
+async function hasV21(env, now = Date.now()) {
+  const cached = v21Cache.get(env.DB);
+  if (cached && cached.expiresAt > now) return cached.value;
+  let value = false;
+  try {
+    await env.DB.prepare(
+      'SELECT stars_amount FROM orders LIMIT 1 /*v21-probe*/').first();
+    value = true;
+  } catch { value = false; }
+  v21Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
+  return value;
+}
+async function starsEnabled(env, now = Date.now()) {
+  return Boolean(env.TELEGRAM_BOT_TOKEN && env.PUBLIC_API_BASE
+    && await hasV21(env, now));
+}
+const TELEGRAM_ALLOWED_UPDATES = ['callback_query', 'pre_checkout_query', 'message'];
+const STARS_WEBHOOK_SETTING_KEY = 'telegram_stars_webhook_v21';
+// Make sure the bot webhook receives pre_checkout_query / message updates
+// (the old registration only asked for callback_query). Runs once, guarded
+// by a settings flag; failure never blocks checkout but is never silent:
+// it notifies the admin so the registration can be fixed by hand.
+async function ensureStarsWebhook(env, now) {
+  try {
+    const marker = await env.DB.prepare(
+      'SELECT value FROM settings WHERE key = ? /*setting-get*/')
+      .bind(STARS_WEBHOOK_SETTING_KEY).first();
+    if (marker) return true;
+    const base = String(env.PUBLIC_API_BASE || '').replace(/\/$/, '');
+    if (!base || !env.TELEGRAM_BOT_TOKEN) return false;
+    const data = await telegramApi(env, 'setWebhook', {
+      url: `${base}/api/telegram/webhook`,
+      secret_token: await telegramWebhookSecret(env),
+      allowed_updates: TELEGRAM_ALLOWED_UPDATES,
+    });
+    if (data && data.ok) {
+      await setSetting(env, STARS_WEBHOOK_SETTING_KEY, true, now);
+      return true;
+    }
+    console.error('stars_webhook_register_failed', data?.description || 'no response');
+    await notifyAdmin(env, '⚠️ RM STUDIO Telegram 星星 webhook 註冊失敗', [
+      '客人已建立星星訂單，但 bot webhook 自動註冊失敗，付款通知可能收不到。',
+      `原因：${data?.description || '連不上 Telegram'}`,
+      '請到後台按「啟用 Telegram 按鈕」重新註冊，或檢查 PUBLIC_API_BASE。',
+      adminLink(env) ? `後台：${adminLink(env)}` : '',
+    ]);
+    return false;
+  } catch (err) {
+    console.error('stars_webhook_register_failed', err?.message || err);
+    return false;
+  }
+}
 async function redeemFailureCount(env, user, now) {
   const row = await env.DB.prepare(
     `SELECT COUNT(*) AS c FROM redemption_attempts
@@ -1685,6 +1783,44 @@ async function createOrder(env, body, now, user) {
   const expiresAt = now + reserveMinutes * 60 * 1000;
   const orderId = crypto.randomUUID();
 
+  // Telegram 星星：資格與設定驗證、invoice link 建立都在保留庫存之前；
+  // 任一步失敗都不建單、不保留庫存。僅開放 CPM2 成品號（標準版／推薦版）
+  // 全品項訂單，混買其他商品一律拒絕。
+  let starsAmount = null;
+  let starsInvoiceUrl = null;
+  if (paymentMethod === 'stars') {
+    if (!priced.lines.every((l) => STARS_PRODUCT_IDS.has(l.product.id))) {
+      return json({ error: 'stars_cpm2_only',
+        message: 'Telegram 星星目前僅開放 CPM2 成品號（標準版／推薦版）使用，此訂單含其他商品，請移除其他商品，或改用銀行匯款／Apple 點數／USDT 付款。' }, 400);
+    }
+    if (!(await hasV21(env, now))) {
+      return json({ error: 'stars_not_available',
+        message: 'Telegram 星星付款尚未啟用（需先執行 migration-v21-telegram-stars.sql），請改用其他付款方式。' }, 503);
+    }
+    if (!env.TELEGRAM_BOT_TOKEN) {
+      return json({ error: 'stars_not_available',
+        message: 'Telegram 星星付款尚未啟用（商店尚未設定 Telegram bot），請改用其他付款方式。' }, 503);
+    }
+    if (!env.PUBLIC_API_BASE) {
+      return json({ error: 'stars_not_available',
+        message: 'Telegram 星星付款尚未啟用（商店尚未設定 PUBLIC_API_BASE），請改用其他付款方式。' }, 503);
+    }
+    starsAmount = starsAmountFor(priced.total);
+    const invoice = await telegramApi(env, 'createInvoiceLink', {
+      title: 'RM STUDIO CPM2 成品號',
+      description: `訂單金額 NT$${priced.total}，應付 ${starsAmount} 顆 Telegram 星星。付款完成後系統自動發號，請回商店訂單頁查看。`,
+      payload: orderId,
+      currency: 'XTR',
+      prices: [{ label: 'CPM2 成品號', amount: starsAmount }],
+    });
+    if (!invoice || !invoice.ok || typeof invoice.result !== 'string'
+        || !invoice.result) {
+      return json({ error: 'stars_invoice_failed',
+        message: 'Telegram 星星付款連結建立失敗，尚未建立訂單、未保留庫存，請稍後再試或改用其他付款方式。' }, 502);
+    }
+    starsInvoiceUrl = invoice.result;
+  }
+
   // Reserve every stock unit up front; roll all back if any line is short.
   const reservations = []; // {line, itemId}
   for (const line of priced.lines) {
@@ -1733,6 +1869,9 @@ async function createOrder(env, body, now, user) {
     usdt_rate: usdtRate,
     usdt_amount: usdtAmount,
     usdt_address: usdtAddress,
+    stars_amount: starsAmount,
+    stars_invoice_url: starsInvoiceUrl,
+    stars_charge_id: null,
     tx_id: null,
     created_at: now,
     expires_at: expiresAt,
@@ -1740,7 +1879,24 @@ async function createOrder(env, body, now, user) {
   const orderToken = randomTokenHex(24);
   order.order_token_hash = await sha256Hex(orderToken);
   try {
-    if (v11) {
+    if (v11 && await hasV21(env, now)) {
+      await env.DB.prepare(
+        `INSERT INTO orders
+           (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
+            total_twd, status, merchant_order_no, created_at, expires_at, order_token_hash,
+            user_uid, subtotal_twd, member_discount_twd, coupon_discount_twd, coupon_code, udid, sign_tool,
+            usdt_rate, usdt_amount, usdt_address, stars_amount, stars_invoice_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         /*order-insert-v21*/`
+      ).bind(order.id, order.product_id, order.email, order.contact, order.payment_method,
+        order.amount_twd, order.fee_twd, order.total_twd, order.status,
+        order.merchant_order_no, order.created_at, order.expires_at,
+        order.order_token_hash, order.user_uid, priced.subtotal,
+        priced.memberDiscount, priced.couponDiscount,
+        priced.coupon ? priced.coupon.code : null, order.udid, order.sign_tool,
+        order.usdt_rate, order.usdt_amount, order.usdt_address,
+        order.stars_amount, order.stars_invoice_url).run();
+    } else if (v11) {
       await env.DB.prepare(
         `INSERT INTO orders
            (id, product_id, email, contact, payment_method, amount_twd, fee_twd,
@@ -1834,21 +1990,25 @@ async function createOrder(env, body, now, user) {
     .map((l) => `${l.product.name}・${l.product.variant_label} ×${l.qty}`).join('、');
   const pi = paymentInstructionsFor(env, order);
   const payment = {
-    mode: 'manual',
+    mode: paymentMethod === 'stars' ? 'telegram_stars' : 'manual',
     method: paymentMethod,
     instructions: pi.instructions,
     ...(pi.usdt ? { usdt: pi.usdt } : {}),
-    nextStep: (paymentMethod === 'bank'
+    ...(pi.stars ? { stars: pi.stars } : {}),
+    nextStep: paymentMethod === 'stars'
+      ? `請點「開啟 Telegram 付款」按鈕，跳到 Telegram 支付 ${starsAmount} 顆星星；付完系統自動發號，不用上傳付款證明。付款後請回商店「我的訂單」或訂單查詢頁重新整理查看帳號資訊。星星退款將退回原 Telegram 帳號。`
+      : (paymentMethod === 'bank'
       ? '匯款金額須與訂單金額完全一致，備註請填訂單編號；匯款後回訂單頁填寫匯款人姓名、末五碼、金額與時間，並上傳匯款成功明細截圖（須清楚顯示匯款人帳號、收款帳號與金額）。本店不接受代收代付／第三方匯款，金額不符或來源不明款項不予發貨，並將透過銀行退回原匯款帳戶。'
       : paymentMethod === 'usdt'
       ? '請用 TRC20 鏈轉帳應付 USDT 金額到收款地址（只收 TRC20，轉錯鏈無法找回），轉帳後回訂單頁填寫交易哈希（TxID）、金額與時間，並上傳轉帳成功截圖。客服查鏈確認到帳後交付。'
       : '請回訂單頁逐張手打 Apple 點數序號與面額，並上傳每張清楚顯示序號的照片（避免打錯），面額合計須達訂單金額。')
-      + (anyMadeToOrder
+      + (paymentMethod === 'stars' ? '' : anyMadeToOrder
         ? '付款確認後由客服處理交付，請稍候客服通知（非即時交付），可至訂單查詢頁查看狀態。'
         : '客服確認收款後系統自動發號。'),
     orderToken,
   };
 
+  if (paymentMethod === 'stars') await ensureStarsWebhook(env, now);
   await notifyAdmin(env, '🛒 RM STUDIO 新訂單', orderNotifyLines(env, order, itemsText));
   await checkLowStock(env, priced.lines.map((l) => l.product.id), now);
 
@@ -1872,6 +2032,8 @@ async function createOrder(env, body, now, user) {
       udid: order.udid,
       usdtRate: order.usdt_rate,
       usdtAmount: order.usdt_amount,
+      starsAmount: order.stars_amount,
+      starsInvoiceUrl: order.stars_invoice_url,
       signTool: order.sign_tool,
       signToolLabel: signToolLabel(order.sign_tool),
       fulfillment: anyMadeToOrder && priced.lines.length === 1 ? 'made_to_order' : 'stock',
@@ -2275,6 +2437,7 @@ async function loadOrderForBuyer(env, orderId, email, orderToken, request = null
     message: '無法驗證這筆訂單，請登入下單帳號後從「我的訂單」重新回報付款，或聯絡客服協助。' }, 403) };
 }
 function canReportProof(order, now) {
+  if (order.payment_method === 'stars') return false; // 星星付完自動發號，不回報證明
   return (order.status === 'pending' || order.status === 'awaiting_confirmation')
     && !(order.status === 'pending' && order.expires_at < now);
 }
@@ -2289,6 +2452,15 @@ function usdtPaymentView(order) {
   };
 }
 function paymentInstructionsFor(env, order) {
+  if (order.payment_method === 'stars') {
+    const st = starsPaymentView(order);
+    return {
+      instructions: `應付 Telegram 星星：${st.amount} 顆（訂單 NT$${order.total_twd}）\n`
+        + '請點「開啟 Telegram 付款」按鈕，跳到 Telegram 完成付款；付完系統自動發號，不用上傳付款證明。',
+      rules: '請於訂單期限內完成星星付款，逾期訂單將取消、保留庫存釋出。付款後請回商店「我的訂單」或訂單查詢頁重新整理查看帳號資訊。星星退款將退回原 Telegram 帳號。',
+      stars: st,
+    };
+  }
   if (order.payment_method === 'usdt') {
     const u = usdtPaymentView(order);
     return {
@@ -2330,7 +2502,9 @@ async function handleProofImageUpload(env, orderId, request, now) {
   }
   const kind = PROOF_KIND_BY_METHOD[order.payment_method];
   if (!kind) return json({ error: 'proof_image_not_supported',
-    message: '此訂單付款方式不支援上傳證明圖片，請聯絡客服。' }, 400);
+    message: order.payment_method === 'stars'
+      ? 'Telegram 星星訂單不用上傳付款證明，請點付款連結在 Telegram 完成付款，付完系統自動發號。'
+      : '此訂單付款方式不支援上傳證明圖片，請聯絡客服。' }, 400);
   // Apple 點數 may be many small cards: one photo per serial, addressed by
   // slotIndex. Bank receipt is always slot 0.
   const slotIndex = kind === 'apple_serial'
@@ -2418,6 +2592,10 @@ async function handlePaymentProof(env, orderId, body, now, request = null) {
   if (order.status === 'pending' && order.expires_at < now) {
     return json({ error: 'order_expired',
       message: '此訂單已逾期取消，無法回報付款，如已付款請聯絡客服。' }, 410);
+  }
+  if (order.payment_method === 'stars') {
+    return json({ error: 'stars_no_proof',
+      message: 'Telegram 星星訂單不用回報付款證明，請點付款連結在 Telegram 完成付款，付完系統自動發號。' }, 400);
   }
   // Proof image(s) are mandatory for both methods (Chang's requirement):
   // bank = 匯款成功明細截圖, apple = one 序號照片 per serial entry.
@@ -2626,7 +2804,7 @@ async function handlePaymentInstructions(env, orderId, token) {
     totalTwd: order.total_twd,
     paymentMethod: order.payment_method,
     ...paymentInstructionsFor(env, order),
-    proofImageRequired: true,
+    proofImageRequired: Boolean(PROOF_KIND_BY_METHOD[order.payment_method]),
     proofImageKind: PROOF_KIND_BY_METHOD[order.payment_method] || null,
   });
 }
@@ -2731,6 +2909,7 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
     couponCode: order.coupon_code ?? null,
     merchantOrderNo: order.merchant_order_no || null,
     paymentMethod: order.payment_method,
+    starsAmount: order.stars_amount ?? null,
     expiresAt: order.expires_at,
   };
   out.items = await orderItemsView(env, order, now);
@@ -2770,6 +2949,13 @@ async function handleOrderStatus(env, orderId, email, orderToken = '', request =
       out.paymentInstructions = pi.instructions;
       out.paymentRules = pi.rules;
       if (pi.usdt) out.usdtPayment = pi.usdt;
+    }
+    if (order.payment_method === 'stars' && order.status === 'pending'
+        && order.expires_at >= now && order.stars_invoice_url) {
+      out.starsPayment = starsPaymentView(order);
+      const pi = paymentInstructionsFor(env, order);
+      out.paymentInstructions = pi.instructions;
+      out.paymentRules = pi.rules;
     }
   }
   return json({ order: out });
@@ -3727,12 +3913,13 @@ async function handleAdmin(env, request, path, now) {
     const data = await telegramApi(env, 'setWebhook', {
       url,
       secret_token: await telegramWebhookSecret(env),
-      allowed_updates: ['callback_query'],
+      allowed_updates: TELEGRAM_ALLOWED_UPDATES,
     });
     if (!data || !data.ok) {
       return json({ error: 'telegram_set_webhook_failed',
         message: `Telegram setWebhook 失敗：${data?.description || '連不上 Telegram'}。` }, 502);
     }
+    try { await setSetting(env, STARS_WEBHOOK_SETTING_KEY, true, now); } catch { /* flag only */ }
     return json({ ok: true, url });
   }
 
@@ -3885,11 +4072,14 @@ async function handleAdmin(env, request, path, now) {
   if (path === '/api/admin/orders' && request.method === 'GET') {
     const url = new URL(request.url);
     const limit = Math.min(Number(url.searchParams.get('limit') || 50), 200);
+    const v21 = await hasV21(env, now);
     const { results } = await env.DB.prepare(
       `SELECT o.id, o.product_id, o.email, o.contact, o.payment_method, o.amount_twd, o.total_twd,
               o.status, o.merchant_order_no, o.created_at, o.paid_at, o.udid, o.sign_tool,
               o.usdt_rate, o.usdt_amount, o.usdt_address, o.tx_id, o.usdt_verified, o.usdt_chain_amount, o.usdt_verify_note,
               o.redeem_code_id, rc.note AS redeem_note,
+              ${v21 ? 'o.stars_amount, o.stars_invoice_url, o.stars_charge_id'
+                : 'NULL AS stars_amount, NULL AS stars_invoice_url, NULL AS stars_charge_id'},
               o.payment_proof_enc, o.payment_proof_iv, o.proof_submitted_at
          FROM orders o LEFT JOIN redemption_codes rc ON rc.id = o.redeem_code_id
          ORDER BY o.created_at DESC LIMIT ?`
@@ -3911,6 +4101,11 @@ async function handleAdmin(env, request, path, now) {
         ...rest, proof, proofUploads: uploads,
         signTool: rest.sign_tool || null,
         signToolLabel: signToolLabel(rest.sign_tool),
+        starsAmount: rest.stars_amount ?? null,
+        starsInvoiceUrl: rest.stars_invoice_url || null,
+        starsChargeId: rest.stars_charge_id || null,
+        starsPayment: rest.payment_method === 'stars' && rest.status === 'pending'
+          ? starsPaymentView(rest) : null,
         deliveryFiles: (await listDeliveryFiles(env, rest.id)).map(deliveryFileView),
         subtotalTwd: rest.subtotal_twd ?? rest.amount_twd ?? rest.total_twd,
         memberDiscountTwd: rest.member_discount_twd ?? 0,
@@ -4237,11 +4432,121 @@ async function rejectOrderCore(env, orderId, now) {
     released: released.meta?.changes ?? 0 } };
 }
 
-// Telegram inline-button webhook. Authenticated by the secret_token header
-// (derived from the bot token) AND the callback chat id matching
-// env.TELEGRAM_CHAT_ID — both must pass before any order action runs.
+// Telegram Stars 付款驗證：payload 必須是本店星星訂單、幣別 XTR、金額與
+// 下單時鎖定的 stars_amount 完全一致。回 {order} 或 {reason}（中文）。
+async function loadStarsOrderForPayment(env, payload, currency, totalAmount) {
+  const orderId = String(payload || '');
+  if (!orderId) return { reason: '訂單不存在，請回商店重新下單。' };
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
+    .bind(orderId).first();
+  if (!order || order.payment_method !== 'stars') {
+    return { reason: '訂單不存在，請回商店重新下單。' };
+  }
+  if (currency !== 'XTR' || Number(totalAmount) !== Number(order.stars_amount)) {
+    return { order, reason: '付款金額與訂單應付星星數不符，請回商店確認後重新付款。' };
+  }
+  return { order };
+}
+
+// pre_checkout_query：客人按下付款後 Telegram 先問 bot 是否接受，必須在
+// 10 秒內 answerPreCheckoutQuery。訂單 pending 且未逾期才放行。
+async function handleStarsPreCheckout(env, query, now) {
+  const answer = async (ok, errorMessage) => {
+    await telegramApi(env, 'answerPreCheckoutQuery', {
+      pre_checkout_query_id: query.id, ok,
+      ...(ok ? {} : { error_message: errorMessage }),
+    });
+    return json({ ok: true, action: 'pre_checkout', accepted: ok });
+  };
+  const { order, reason } = await loadStarsOrderForPayment(
+    env, query.invoice_payload, query.currency, query.total_amount);
+  if (!order || reason) return answer(false, reason);
+  if (order.status !== 'pending') {
+    return answer(false, '此訂單已付款或已取消，請回商店訂單頁查看狀態，不要重複付款。');
+  }
+  if (order.expires_at < now) {
+    return answer(false, '此訂單已逾期取消，請回商店重新下單。');
+  }
+  return answer(true);
+}
+
+// successful_payment：星星已扣款。驗證通過且訂單 pending 就原子標記
+// awaiting_confirmation 並走 confirmOrderCore 自動發號；同 charge_id
+// 重複 webhook 冪等不重發；已交付但不同 charge_id（重複付款）不發號、
+// 通知管理員人工退款；金額不符不發號並通知管理員。
+async function handleStarsSuccessfulPayment(env, payment, now) {
+  const chargeId = String(payment.telegram_payment_charge_id || '');
+  const { order, reason } = await loadStarsOrderForPayment(
+    env, payment.invoice_payload, payment.currency, payment.total_amount);
+  if (!order) {
+    await notifyAdmin(env, '⚠️ RM STUDIO Telegram 星星付款查無訂單', [
+      `payload：${String(payment.invoice_payload || '')}`,
+      `金額：${payment.total_amount} ${payment.currency || ''}`,
+      chargeId ? `Stars 交易編號：${chargeId}` : '',
+      '請人工核對，必要時以 refundStarPayment 退回原 Telegram 帳號。',
+    ]);
+    return json({ ok: true, action: 'stars_payment', ignored: true });
+  }
+  if (reason || !chargeId) {
+    await notifyAdmin(env, '⚠️ RM STUDIO Telegram 星星付款金額不符，未發號',
+      orderNotifyLines(env, { ...order, stars_charge_id: chargeId || null })
+        .concat([`收到：${payment.total_amount} ${payment.currency || ''}`,
+          '請人工核對，必要時退回原 Telegram 帳號。']));
+    return json({ ok: true, action: 'stars_payment', orderId: order.id,
+      mismatch: true });
+  }
+  if (order.stars_charge_id && order.stars_charge_id === chargeId) {
+    // 同一筆付款重送 webhook：已交付直接冪等回覆；還卡在待確認（上次
+    // 發號中斷）就再跑一次確認，deliverPaidOrder 本身冪等不重發。
+    if (order.status === 'awaiting_confirmation') {
+      const r = await confirmOrderCore(env, order.id, now);
+      return json({ ok: true, action: 'stars_payment', orderId: order.id,
+        duplicate: true, status: r.body.orderStatus || order.status });
+    }
+    return json({ ok: true, action: 'stars_payment', orderId: order.id,
+      duplicate: true, status: order.status });
+  }
+  if (order.status !== 'pending' || order.stars_charge_id) {
+    await notifyAdmin(env, '⚠️ RM STUDIO Telegram 星星重複付款，需人工退款',
+      orderNotifyLines(env, { ...order, stars_charge_id: chargeId })
+        .concat(['此訂單已處理或已交付，本次付款未重複發號，請人工退款退回原 Telegram 帳號。']));
+    return json({ ok: true, action: 'stars_payment', orderId: order.id,
+      duplicatePayment: true, status: order.status });
+  }
+  const claim = await env.DB.prepare(
+    `UPDATE orders SET status = 'awaiting_confirmation', stars_charge_id = ?
+      WHERE id = ? AND status = 'pending' AND stars_charge_id IS NULL
+      /*stars-payment-claim*/`).bind(chargeId, order.id).run();
+  if ((claim.meta?.changes ?? 0) !== 1) {
+    const fresh = await env.DB.prepare('SELECT * FROM orders WHERE id = ?')
+      .bind(order.id).first();
+    if (fresh?.stars_charge_id === chargeId) {
+      return json({ ok: true, action: 'stars_payment', orderId: order.id,
+        duplicate: true, status: fresh.status });
+    }
+    await notifyAdmin(env, '⚠️ RM STUDIO Telegram 星星重複付款，需人工退款',
+      orderNotifyLines(env, { ...(fresh || order), stars_charge_id: chargeId })
+        .concat(['此訂單已處理或已交付，本次付款未重複發號，請人工退款退回原 Telegram 帳號。']));
+    return json({ ok: true, action: 'stars_payment', orderId: order.id,
+      duplicatePayment: true, status: fresh?.status || order.status });
+  }
+  const r = await confirmOrderCore(env, order.id, now);
+  const status = r.body.orderStatus || order.status;
+  await notifyAdmin(env, '⭐ RM STUDIO Telegram 星星已收款',
+    orderNotifyLines(env, { ...order, stars_charge_id: chargeId, status })
+      .concat([status === 'delivered' ? '已自動發號。'
+        : status === 'paid_out_of_stock' ? '⚠️ 已收款但缺貨，待人工處理。'
+        : `狀態：${status}`]));
+  return json({ ok: true, action: 'stars_payment', orderId: order.id, status });
+}
+
+// Telegram webhook. Authenticated by the secret_token header (derived from
+// the bot token); inline-button callbacks additionally require the chat id
+// matching env.TELEGRAM_CHAT_ID before any order action runs. Stars
+// pre_checkout_query / successful_payment are validated against the order
+// row (payload + amount + currency) instead of a chat id.
 async function handleTelegramWebhook(env, request, now) {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+  if (!env.TELEGRAM_BOT_TOKEN) {
     return json({ error: 'telegram_not_configured' }, 401);
   }
   const expected = await telegramWebhookSecret(env);
@@ -4250,6 +4555,13 @@ async function handleTelegramWebhook(env, request, now) {
     return json({ error: 'invalid_secret' }, 401);
   }
   const update = await request.json().catch(() => ({}));
+  if (update.pre_checkout_query) {
+    return handleStarsPreCheckout(env, update.pre_checkout_query, now);
+  }
+  if (update.message?.successful_payment) {
+    return handleStarsSuccessfulPayment(
+      env, update.message.successful_payment, now);
+  }
   const cb = update.callback_query;
   if (!cb) return json({ ok: true, ignored: true });
   const chatId = cb.message?.chat?.id;
@@ -4349,7 +4661,8 @@ export async function handleRequest(request, env, now = Date.now()) {
       const settings = await getSettings(env, now);
       const announcement = settings.announcement?.enabled && settings.announcement.text
         ? settings.announcement : null;
-      return withCors(json({ products, announcement }));
+      return withCors(json({ products, announcement,
+        starsEnabled: await starsEnabled(env, now) }));
     }
 
     if (path === '/api/quote' && request.method === 'POST') {

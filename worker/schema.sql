@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS orders (
   product_id          TEXT NOT NULL REFERENCES products(id),
   email               TEXT NOT NULL,
   contact             TEXT NOT NULL DEFAULT '',
-  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','usdt','redeem','credit','atm','cvs')), -- bank/apple/usdt/redeem（兌換碼）; credit/atm/cvs reserved for future gateway
+  payment_method      TEXT NOT NULL CHECK (payment_method IN ('bank','apple','usdt','stars','redeem','credit','atm','cvs')), -- bank/apple/usdt/stars（Telegram 星星，僅 CPM2）/redeem（兌換碼）; credit/atm/cvs reserved for future gateway
   amount_twd          INTEGER NOT NULL,        -- product price
   fee_twd             INTEGER NOT NULL DEFAULT 0, -- future gateway fees; 0 for bank/apple
   total_twd           INTEGER NOT NULL,        -- amount charged at gateway
@@ -105,6 +105,9 @@ CREATE TABLE IF NOT EXISTS orders (
   usdt_chain_amount   REAL,                    -- on-chain USDT amount from TronGrid
   usdt_verify_note    TEXT,
   redeem_code_id      TEXT REFERENCES redemption_codes(id), -- 兌換碼訂單來源 (migration-v19)
+  stars_amount        INTEGER,                 -- Telegram 星星訂單：應付星星數 = ceil(total_twd × 2.5) (migration-v21)
+  stars_charge_id     TEXT,                    -- Telegram 星星訂單：successful_payment 的 telegram_payment_charge_id
+  stars_invoice_url   TEXT,                    -- Telegram 星星訂單：createInvoiceLink 付款連結
   expires_at          INTEGER NOT NULL         -- reservation / payment deadline, epoch ms
 );
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
