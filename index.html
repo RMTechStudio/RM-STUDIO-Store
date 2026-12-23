@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RM STUDIO｜CPM2 成品號・Disney+ 共享位置・CarX Street</title>
 <link rel="icon" type="image/png" href="logo.png">
+<link rel="preconnect" href="https://rm-studio-store.rmcpmstore.workers.dev">
+<link rel="preconnect" href="https://www.gstatic.com">
 <meta name="description" content="RM STUDIO 數位商品商店：CPM2 成品號、Disney+ 共享獨立位置（4K 高級會員、限一台裝置），銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）付款，CPM2 現貨自動發號、Disney+ 由客服處理交付。">
 <style>
 :root{
@@ -17,7 +19,7 @@
   --shadow-lg:0 12px 36px rgba(0,0,0,.10),0 2px 8px rgba(0,0,0,.06);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
   line-height:1.65;-webkit-text-size-adjust:100%;font-size:16px}
@@ -62,7 +64,11 @@ header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);
 .badge b{color:var(--text)}
 .btn{display:inline-block;border:1px solid transparent;cursor:pointer;border-radius:999px;
   padding:12px 26px;font-size:1rem;font-weight:600;background:var(--accent);
-  color:#fff;text-align:center;font-family:inherit;transition:background .15s}
+  color:#fff;text-align:center;font-family:inherit;touch-action:manipulation;
+  transition:background .08s,transform .08s,opacity .08s}
+button,a,.plan,.payopt,summary{touch-action:manipulation}
+.btn:active,.plan:active,.google-btn:active{transform:scale(.98);filter:brightness(.94)}
+.btn[aria-busy="true"],button[aria-busy="true"]{opacity:.65}
 .btn:hover{background:var(--accent-dark);text-decoration:none}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:#fff;border-color:var(--line2);color:var(--text)}
@@ -339,6 +345,7 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:16px}
 footer a{color:var(--text)}
 .version{opacity:.7;margin-top:10px}
 @media (max-width:640px){
+  header{background:rgba(255,255,255,.97);backdrop-filter:none;-webkit-backdrop-filter:none}
   .wrap{padding:0 16px}
   /* 手機導覽兩列 flex：第1列 logo＋頭像/登出（或登入），第2列連結均分，永不溢出 */
   .nav{flex-direction:column;align-items:stretch;gap:0;padding-top:8px;padding-bottom:2px;min-height:0}
@@ -1332,12 +1339,12 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.23-4</div>
+    <div class="version">v2026.12.23-5</div>
   </div>
 </footer>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 'use strict';
 /* ================= 店家設定（上線前填這裡） ================= */
@@ -1566,6 +1573,7 @@ return '<div class="reserve-countdown inline" data-countdown-expires="'
 + (expiredText || '已逾期，請重新整理確認狀態') + '"></div>';
 }
 function updateReserveCountdowns() {
+if (document.hidden) return;
 const now = Date.now();
 $$('[data-countdown-expires]').forEach((el) => {
 const expiresAt = Number(el.dataset.countdownExpires);
@@ -1586,8 +1594,9 @@ return;
 }
 el.classList.remove('expired');
 el.classList.toggle('urgent', remain < 5 * 60 * 1000);
-el.textContent = (el.dataset.countdownPrefix || '⏳ 保留倒數 ')
+const text = (el.dataset.countdownPrefix || '⏳ 保留倒數 ')
 + formatCountdown(remain) + (el.dataset.countdownSuffix || '');
+if (el.textContent !== text) el.textContent = text;
 });
 }
 setInterval(updateReserveCountdowns, 1000);
@@ -1816,10 +1825,11 @@ html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token
 + encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 html += deliveryFilesHtml(it.deliveryToken, it.deliveryFiles);
 }
-// 證書教學只給買證書的人：我的訂單（showCertGuide）處理中／已交付都顯示，可重複開；
-// 訂單查詢（id+email）與後台不顯示，避免公開連結外流。
+// 證書教學只給買證書的人：我的訂單（showCertGuide）交付後才顯示，可重複開；
+// 待付款／待確認／處理中／取消／逾期不顯示；訂單查詢（id+email）與後台不顯示，避免公開連結外流。
+const certStatus = it.status || o.status;
 if (showCertGuide && isCertId(it.productId) && !certGuideShown
-&& (it.deliveryToken || ['procuring', 'delivered', 'paid'].includes(it.status || o.status))) {
+&& (it.deliveryToken || certStatus === 'delivered')) {
 certGuideShown = true;
 html += (it.deliveryToken ? certPasswordHtml() : '')
 + certDeliveryHtml(o.signTool || o.sign_tool || '');
@@ -2027,7 +2037,7 @@ showMsg('#auth-msg', '註冊成功，驗證信已寄出，請至信箱點擊驗�
 await firebase.auth().signInWithEmailAndPassword(email, password);
 showMsg('#auth-msg', '登入成功。', 'ok');
 }
-location.hash = (location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'); route();
+navigate((location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'));
 } catch (err) {
 showMsg('#auth-msg', authErrorText(err), 'err');
 } finally { btn.disabled = false; }
@@ -2043,7 +2053,7 @@ return;
 }
 try {
 await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
-location.hash = (location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'); route();
+navigate((location.hash.includes('next=redeem') ? '#/redeem' : '#/my-orders'));
 } catch (err) {
 if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment' || err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request')) {
 /* 不用 signInWithRedirect：authDomain 與商店不同網域，Safari/內建瀏覽器
@@ -2068,7 +2078,7 @@ showMsg('#auth-msg', '重設密碼信已寄出，請至信箱操作。', 'ok');
 async function signOutUser() {
 if (authReady()) { try { await firebase.auth().signOut(); } catch { /* ignore */ } }
 currentUser = null; isAdminUser = false; adminTokenVerified = false; sessionStorage.removeItem('rm-admin-token'); updateAuthUI();
-location.hash = '#/'; route();
+navigate('#/');
 }
 
 /* ---------------- 我的訂單 ---------------- */
@@ -2139,8 +2149,14 @@ showMsg('#my-orders-msg', (err && err.message && err.message !== 'load failed')
 }
 
 /* ---------------- Disney+ 方案選擇 ---------------- */
+let disneyPlansSig = '';
 function renderDisneyPlans() {
 const box = $('#disney-plans');
+const sig = DISNEY_PLANS.map((id) => { const p = PRODUCTS[id];
+return [id, p.variant, p.price, p.salePriceTwd, p.available].join(':'); }).join('|')
++ '|' + (($('#disney-buy') && $('#disney-buy').dataset.buy) || '');
+if (sig === disneyPlansSig && box.children.length) return;
+disneyPlansSig = sig;
 box.innerHTML = '';
 for (const id of DISNEY_PLANS) {
 const p = PRODUCTS[id];
@@ -2188,9 +2204,15 @@ el.setAttribute('aria-pressed', el.dataset.planId === id? 'true': 'false'));
 }
 
 /* ---------------- iOS 證書保固方案選擇 ---------------- */
+const certPlansSig = {};
 function renderCertPlans(device) {
 const box = $('#cert-' + device + '-plans');
 if (!box) return;
+const sig = CERT_PLANS[device].map((id) => { const p = PRODUCTS[id];
+return [id, p.variant, p.price, p.salePriceTwd, p.available].join(':'); }).join('|')
++ '|' + (($('#cert-' + device + '-buy') && $('#cert-' + device + '-buy').dataset.buy) || '');
+if (sig === certPlansSig[device] && box.children.length) return;
+certPlansSig[device] = sig;
 box.innerHTML = '';
 for (const id of CERT_PLANS[device]) {
 const p = PRODUCTS[id];
@@ -2238,10 +2260,14 @@ el.setAttribute('aria-pressed', el.dataset.planId === id ? 'true' : 'false'));
 }
 
 /* ---------------- 即時庫存／商品目錄（正式模式） ---------------- */
+let moreProductsSig = '';
 function renderMoreProducts(apiProducts) {
 const wrap = $('#more-products-wrap');
 const box = $('#more-products');
 if (!wrap || !box) return;
+const sig = JSON.stringify(apiProducts || []);
+if (sig === moreProductsSig) return;
+moreProductsSig = sig;
 const extra = (apiProducts || []).filter((p) => !KNOWN_PRODUCT_IDS.includes(p.id));
 if (!extra.length) { wrap.style.display = 'none'; box.innerHTML = ''; return; }
 wrap.style.display = '';
@@ -2271,12 +2297,9 @@ return '<article class="card"><div class="card-media">' + escHtml(prod.name) + '
 + '</div></article>';
 }).join('');
 }
-async function refreshStock() {
-if (demoMode) return;
-try {
-const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/products');
-if (!res.ok) throw new Error('bad status');
-const data = await res.json();
+const PRODUCTS_CACHE_KEY = 'rm-products-cache-v1';
+let refreshStockInFlight = null;
+function applyProductsData(data, fromCache) {
 const apiProducts = data.products || [];
 const byId = Object.fromEntries(apiProducts.map((p) => [p.id, p]));
 for (const p of apiProducts) {
@@ -2365,12 +2388,31 @@ selectCertPlan(device, cur);
 renderMoreProducts(apiProducts);
 applySharedProduct();
 updateCartBadge();
-if ($('#view-cart').classList.contains('active')) renderCart();
-if ($('#view-checkout').classList.contains('active')
+if (!fromCache && $('#view-cart').classList.contains('active')) renderCart();
+if (!fromCache && $('#view-checkout').classList.contains('active')
 && $('#checkout-form').style.display !== 'none') refreshQuote();
+}
+function applyCachedProducts() {
+try {
+const cached = JSON.parse(localStorage.getItem(PRODUCTS_CACHE_KEY) || 'null');
+if (cached && Array.isArray(cached.products)) applyProductsData(cached, true);
+} catch { /* 快取壞掉就等即時資料 */ }
+}
+async function refreshStock() {
+if (demoMode) return;
+if (refreshStockInFlight) return refreshStockInFlight;
+refreshStockInFlight = (async () => {
+try {
+const res = await fetch(CONFIG.API_BASE.replace(/\/$/, '') + '/api/products');
+if (!res.ok) throw new Error('bad status');
+const data = await res.json();
+try { localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(data)); } catch { /* ignore */ }
+applyProductsData(data, false);
 } catch {
 setDemoMode(true, '目前連不上商店伺服器，已切換為示範預覽。');
-}
+} finally { refreshStockInFlight = null; }
+})();
+return refreshStockInFlight;
 }
 
 /* ---------------- 路由 ---------------- */
@@ -2392,6 +2434,11 @@ if (view === 'admin') { updateAuthUI(); if (isAdminUser) loadAdminAll(); }
 if (view!== 'home') window.scrollTo({ top: 0});
 }
 window.addEventListener('hashchange', route);
+// 只導航一次：改 hash 會觸發 hashchange→route()，不要再手動 route() 重畫兩次（結帳還會打兩次 quote）
+function navigate(hash) {
+if (location.hash === hash) route();
+else location.hash = hash;
+}
 
 function resetCouponState() {
 appliedCoupon = '';
@@ -2407,8 +2454,7 @@ selectedProductId = productId;
 checkoutItems = null;
 checkoutFromCart = false;
 resetCouponState();
-location.hash = '#/checkout';
-route();
+navigate('#/checkout');
 }
 function goCartCheckout() {
 proofReportActive = false;
@@ -2423,8 +2469,7 @@ checkoutItems = cart.map((x) => ({ productId: x.productId, qty: x.qty }));
 checkoutFromCart = true;
 selectedProductId = checkoutItems[0].productId;
 resetCouponState();
-location.hash = '#/checkout';
-route();
+navigate('#/checkout');
 }
 
 /* ---------------- 結帳（單品／購物車多品項＋優惠碼／會員折扣） ---------------- */
@@ -2891,7 +2936,7 @@ return;
 }
 if (!demoMode && !currentUser) {
 showMsg('#checkout-msg', '下單需先登入，正在前往登入頁…', 'err');
-location.hash = '#/login'; route();
+navigate('#/login');
 return;
 }
 const subtotal = checkoutSubtotal();
@@ -2951,7 +2996,7 @@ couponCode: appliedCoupon || undefined,
 const data = await res.json().catch(() => ({}));
 if (res.status === 401) {
 showMsg('#checkout-msg', '登入已失效，請重新登入後再下單。', 'err');
-location.hash = '#/login'; route();
+navigate('#/login');
 return;
 }
 if (!res.ok) {
@@ -3438,8 +3483,7 @@ status: o.status || 'pending', expiresAt: o.expiresAt ?? o.expires_at ?? null,
 orderToken: (last && last.id === o.id && last.orderToken) || '',
 };
 proofReportActive = true; // 先立旗標：改 hash 觸發的 hashchange→route 不可重置證明表單
-location.hash = '#/checkout';
-route();
+navigate('#/checkout');
 showPaymentInstructions((o.paymentInstructions || '請依下單時取得的付款說明付款後回報。')
 + (o.paymentRules ? '\n\n' + o.paymentRules : ''), o.usdtPayment || null,
 o.starsPayment || null);
@@ -4204,7 +4248,7 @@ sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
 }
 await loadAdminOrders();
 if (action === 'confirm' && demo && demo.status === 'delivered') {
-location.hash = '#/delivery?token=DEMO'; route();
+navigate('#/delivery?token=DEMO');
 }
 return;
 }
@@ -4314,7 +4358,7 @@ sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
 }
 await loadAdminOrders();
 if (!demo || demo.status === 'delivered') {
-location.hash = '#/delivery?token=DEMO'; route();
+navigate('#/delivery?token=DEMO');
 } else {
 showMsg('#admin-msg', '示範模式：該品項已交付，訂單仍有客服處理中品項。', 'ok');
 }
@@ -5074,7 +5118,14 @@ renderCertPlans('ipad');
 restoreCheckoutFromUdid();
 applySharedProduct();
 setDemoMode(demoMode,!CONFIG.API_BASE? '尚未串接商店後端。': '');
+applyCachedProducts();
 refreshStock();
+document.addEventListener('pointerdown', (ev) => {
+const el = ev.target.closest ? ev.target.closest('.btn,button,.nav-links a,.nav-account a') : null;
+if (!el || el.disabled) return;
+el.setAttribute('aria-busy', 'true');
+setTimeout(() => el.removeAttribute('aria-busy'), 350);
+}, { passive: true });
 document.addEventListener('click', (ev) => {
 const buy = ev.target.closest ? ev.target.closest('[data-buy]') : null;
 if (buy && !buy.disabled) { goCheckout(buy.dataset.buy); return; }
@@ -5094,7 +5145,7 @@ return;
 }
 if (!currentUser) {
 alert('到貨通知需先登入，補貨後會寄 Email 通知你。');
-location.hash = '#/login'; route();
+navigate('#/login');
 return;
 }
 if (btn) btn.disabled = true;
@@ -5108,7 +5159,7 @@ body: JSON.stringify({ productId }),
 const data = await res.json().catch(() => ({}));
 if (res.status === 401) {
 alert('登入已失效，請重新登入後再登記。');
-location.hash = '#/login'; route();
+navigate('#/login');
 return;
 }
 if (!res.ok) throw new Error(data.message || '登記失敗，請稍後再試。');
@@ -5462,9 +5513,9 @@ sessionStorage.setItem('rm-demo-order', JSON.stringify(demo));
 }
 if (demo && demo.status === 'procuring') {
 showMsg('#proof-msg', '示範模式：已確認收款，訂單進入「客服處理中」。請到管理員後台貼上交付內容完成交付。', 'info');
-location.hash = '#/admin'; route(); loadAdminOrders();
+navigate('#/admin'); loadAdminOrders();
 } else {
-location.hash = '#/delivery?token=DEMO'; route();
+navigate('#/delivery?token=DEMO');
 }
 });
 $('#admin-form').addEventListener('submit', submitAdmin);
