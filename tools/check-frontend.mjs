@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.23-3',
+  'v2026.12.23-4',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -127,7 +127,7 @@ const required = [
   // 證書密碼固定說明（只證書訂單顯示，後台提示不用另外填）
   '匯入 p12 證書時，密碼是 1', 'CERT_PASSWORD_NOTE', 'certPasswordHtml',
   'data-copy-cert-password', '複製密碼', 'delivery-cert-password',
-  'certPasswordHtml() + certDeliveryHtml(o.signTool || o.sign_tool',
+  'certDeliveryHtml(o.signTool || o.sign_tool',
   'certPwEl.innerHTML = certPasswordHtml() + certDeliveryHtml(data.signTool',
   'p12 密碼已自動向客人說明', '不用另外填',
   // v2026.12.14-5: 付款證明送出修復 + 重新回報付款入口
@@ -356,9 +356,10 @@ check('currentOrder carries expiresAt (real + demo + proof report)',
 }
 
 // v2026.12.23-1 證書交付頁＋安裝教學整合
-check('cert delivery/tutorial URLs + helper', 
+check('cert delivery URL + in-site tutorial (no external tutorial link)',
   html.includes("const CERT_DELIVERY_URL = 'https://rmtechstudio.github.io/RM-Delivery/';")
-  && html.includes("const CERT_TUTORIAL_URL = 'https://rmtechstudio.github.io/RM-Delivery/tutorial.html';")
+  && !html.includes('tutorial.html') && html.includes('data-cert-tutorial')
+  && html.includes('id="cert-tutorial-overlay"')
   && html.includes('function certDeliveryHtml(signTool)'));
 check('cert delivery copy split by tool (self-install vs RM-sign link)',
   html.includes('請自行安裝＋匯入證書')
@@ -371,23 +372,27 @@ check('cert guide shown once per order + on delivery page',
   html.includes('let certGuideShown = false;')
   && html.includes('isCertId(it.productId) && !certGuideShown')
   && html.includes('certDeliveryHtml(data.signTool'));
-check('tutorial link on both cert cards + footer + checkout',
-  (html.match(/RM-Delivery\/tutorial\.html/g) || []).length >= 6
-  && (html.match(/證書安裝教學/g) || []).length >= 4
-  && html.includes('購買前可先看'));
-// v2026.12.23-3 頁尾真的要有教學連結（v1 誤加在頂部導覽）＋手機導覽不重疊
+check('v4 tutorial NOT public + in-site: only delivery-page install URL remains',
+  !html.includes('tutorial.html')
+  && (html.match(/RM-Delivery\//g) || []).length === 1
+  && !html.includes('購買前可先看')
+  && html.includes('購買後安裝教學會附在「我的訂單」，可隨時重複查看'));
 {
   const footer = html.slice(html.indexOf('<footer>'), html.indexOf('</footer>'));
   const nav = html.slice(html.indexOf('<nav class="nav-links">'), html.indexOf('</nav>'));
-  check('v2 footer links include cert tutorial',
-    footer.includes('href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html"')
-    && footer.includes('>證書安裝教學</a>'));
-  check('v2 mobile nav short tutorial label + proportional flex (no overlap)',
-    nav.includes('title="證書安裝教學">證書教學</a>')
-    && !nav.includes('>證書安裝教學</a>')
-    && html.includes('.nav-links a{flex:none;text-align:center;white-space:nowrap')
+  check('v4 footer/nav have no cert tutorial link',
+    !footer.includes('RM-Delivery') && !nav.includes('RM-Delivery') && !nav.includes('證書教學'));
+  check('v4 mobile nav proportional flex (no overlap)',
+    html.includes('.nav-links a{flex:none;text-align:center;white-space:nowrap')
     && html.includes('font-size:clamp(.66rem,3.2vw,.88rem);padding:8px 0'));
 }
+check('v4 cert guide only in my-orders (procuring/delivered, repeatable) + delivery page',
+  html.includes('function orderItemsHtml(o, withDelivery, showCertGuide)')
+  && html.includes('orderItemsHtml(o, true, true)')
+  && html.includes("['procuring', 'delivered', 'paid'].includes(it.status || o.status)")
+  && html.includes('看安裝教學（站內，可重複查看）')
+  && html.includes('開發者模式') && html.includes('VPN 與裝置管理')
+  && html.includes('匯入證書') && html.includes('簽第一個 App') && html.includes('常見問題'));
 check('cert card/checkout/redeem copy matches delivery flow',
   html.includes('選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具')
   && html.includes('選 RM 簽名：客服給專屬交付連結')
@@ -395,7 +400,7 @@ check('cert card/checkout/redeem copy matches delivery flow',
   && html.includes('RM 簽名（客服給專屬交付連結，證書自動匯入）')
   && !html.includes('交付全能簽安裝連結＋證書'));
 check('admin hint: delivery page auto-attached, RM-sign paste link',
-  html.includes('證書交付頁與安裝教學連結已自動附在客人交付內容')
+  html.includes('證書交付頁連結與站內安裝教學已自動附在客人訂單')
   && html.includes('選 RM 簽名：把專屬交付連結貼在交付內容'));
 {
   // 行為測試：抽出 certDeliveryHtml 實際跑四種工具，確認連結與文案不混
@@ -407,7 +412,7 @@ check('admin hint: delivery page auto-attached, RM-sign paste link',
       + html.slice(start, end) + '; return certDeliveryHtml;')();
   } catch { fn = null; }
   const D = 'https://rmtechstudio.github.io/RM-Delivery/';
-  const T = 'https://rmtechstudio.github.io/RM-Delivery/tutorial.html';
+  const T = 'data-cert-tutorial';
   check('certDeliveryHtml behavior per sign tool',
     !!fn
     && fn('quanneng').includes(D) && fn('quanneng').includes(T) && fn('quanneng').includes('全能簽')
