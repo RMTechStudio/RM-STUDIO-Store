@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.23-2',
+  'v2026.12.23-3',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -189,7 +189,7 @@ check('mobile nav two-row flex, avatar-only chip, links evenly split',
   && html.includes('class="nav-links"')
   && html.includes('.nav{flex-direction:column;align-items:stretch')
   && html.includes('.nav-top{display:flex;align-items:center;justify-content:space-between')
-  && html.includes('.nav-links a{flex:0 1 auto;min-width:0;text-align:center')
+  && html.includes('.nav-links a{flex:none;text-align:center;white-space:nowrap')
   && html.includes('.user-chip .uemail{display:none}')
   && !html.includes('.nav nav{display:contents}')
   && !html.includes('grid-template-columns:1fr 1fr 1fr 1fr auto auto'));
@@ -375,7 +375,7 @@ check('tutorial link on both cert cards + footer + checkout',
   (html.match(/RM-Delivery\/tutorial\.html/g) || []).length >= 6
   && (html.match(/證書安裝教學/g) || []).length >= 4
   && html.includes('購買前可先看'));
-// v2026.12.23-2 頁尾真的要有教學連結（v1 誤加在頂部導覽）＋手機導覽不重疊
+// v2026.12.23-3 頁尾真的要有教學連結（v1 誤加在頂部導覽）＋手機導覽不重疊
 {
   const footer = html.slice(html.indexOf('<footer>'), html.indexOf('</footer>'));
   const nav = html.slice(html.indexOf('<nav class="nav-links">'), html.indexOf('</nav>'));
@@ -385,8 +385,8 @@ check('tutorial link on both cert cards + footer + checkout',
   check('v2 mobile nav short tutorial label + proportional flex (no overlap)',
     nav.includes('title="證書安裝教學">證書教學</a>')
     && !nav.includes('>證書安裝教學</a>')
-    && html.includes('.nav-links a{flex:0 1 auto;min-width:0;text-align:center')
-    && html.includes('font-size:.88rem;padding:8px 1px'));
+    && html.includes('.nav-links a{flex:none;text-align:center;white-space:nowrap')
+    && html.includes('font-size:clamp(.66rem,3.2vw,.88rem);padding:8px 0'));
 }
 check('cert card/checkout/redeem copy matches delivery flow',
   html.includes('選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具')
@@ -419,3 +419,11 @@ check('admin hint: delivery page auto-attached, RM-sign paste link',
 }
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
+
+// v2026.12.23-3 導覽不貼邊：.nav 不可用 padding 簡寫蓋掉 .wrap 左右內距
+check('v3 導覽左右內距保留（登入不切）',
+  html.includes('.nav{display:flex;align-items:center;gap:18px;padding-top:10px;padding-bottom:10px')
+  && html.includes('padding-top:8px;padding-bottom:2px')
+  && !html.includes('padding:8px 0 2px')
+  && html.includes('justify-content:space-between')
+  && html.includes('font-size:clamp(.66rem,3.2vw,.88rem)'));
