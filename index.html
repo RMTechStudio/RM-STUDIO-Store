@@ -285,6 +285,10 @@ textarea{min-height:120px;resize:vertical}
 .cert-tutorial h4{margin:18px 0 6px;font-size:1.02rem}
 .cert-tutorial ol,.cert-tutorial ul{margin:6px 0;padding-left:22px;line-height:1.7}
 .cert-tutorial p{line-height:1.7;margin:6px 0}
+.tut-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}.tut-tabs button{flex:1 1 auto;padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--text);font-size:.9rem;cursor:pointer;touch-action:manipulation}.tut-tabs button.on{background:var(--text);color:var(--bg);font-weight:700}
+.tut-fig{margin:12px 0 4px}
+.tut-fig svg,.tut-fig img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+.tut-fig figcaption{font-size:.82rem;color:var(--muted);text-align:center;margin-top:6px;line-height:1.5}
 /* 公告橫幅 */
 #announcement-bar{display:none;background:#1d1d1f;color:#f5f5f7}
 #announcement-bar .wrap{display:flex;align-items:center;gap:12px;padding-top:10px;padding-bottom:10px}
@@ -1339,7 +1343,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.23-5</div>
+    <div class="version">v2026.12.24-2</div>
   </div>
 </footer>
 
@@ -1437,8 +1441,8 @@ return '<div class="warnbox" style="margin-top:12px"><b>' + CERT_PASSWORD_NOTE +
 // 證書交付頁（外部安裝連結）＋站內教學（只在證書訂單顯示；依所選工具分文案，不要混）
 const CERT_DELIVERY_URL = 'https://rmtechstudio.github.io/RM-Delivery/';
 function certDeliveryHtml(signTool) {
-const tutorialBtn = '<button class="btn small ghost" type="button" data-cert-tutorial>'
-+ '看安裝教學（站內，可重複查看）</button>';
+const tutorialBtn = '<button class="btn small ghost" type="button" data-cert-tutorial="'
++ escHtml(signTool || '') + '">看安裝教學（站內，可重複查看）</button>';
 if (signTool === 'rm-sign') {
 return '<div class="warnbox" style="margin-top:12px"><b>你選的是 RM 簽名：不用到證書交付頁安裝。</b>'
 + '客服會另外給你專屬交付連結（在上方交付內容或客服訊息裡），用 Safari 點連結安裝 RM 簽名，'
@@ -1465,13 +1469,35 @@ return '<div class="warnbox" style="margin-top:12px"><b>證書安裝方式依你
 + '選 RM 簽名請等客服給專屬交付連結（不用到交付頁安裝，證書自動匯入）。 '
 + deliveryBtn + ' ' + tutorialBtn + '</div>';
 }
+function showCertTutorial(tool, purchasedTool) {
+const ov = document.getElementById('cert-tutorial-overlay');
+if (!ov) return;
+const valid = ['quanneng', 'wanneng', 'gbox', 'rm-sign', 'files-only'];
+const key = valid.includes(tool) ? tool : 'quanneng';
+if (purchasedTool !== undefined) ov.dataset.purchasedTool = valid.includes(purchasedTool) ? purchasedTool : '';
+ov.querySelectorAll('[data-tut]').forEach((sec) => {
+sec.style.display = sec.getAttribute('data-tut') === key ? '' : 'none';
+});
+ov.querySelectorAll('[data-tut-tab]').forEach((b) => {
+const tabKey = b.getAttribute('data-tut-tab');
+b.classList.toggle('on', tabKey === key);
+const label = b.getAttribute('data-tut-label') || b.textContent;
+b.setAttribute('data-tut-label', label);
+b.textContent = tabKey === ov.dataset.purchasedTool ? label + '（你選的）' : label;
+});
+}
 document.addEventListener('click', async (ev) => {
 const tutBtn = ev.target.closest ? ev.target.closest('[data-cert-tutorial]') : null;
 if (tutBtn) {
 const ov = document.getElementById('cert-tutorial-overlay');
-if (ov) { ov.classList.add('on'); ov.querySelector('.modal-box').scrollTop = 0; }
+if (ov) {
+const purchased = tutBtn.getAttribute('data-cert-tutorial') || '';
+showCertTutorial(purchased || 'quanneng', purchased);
+ov.classList.add('on'); ov.querySelector('.modal-box').scrollTop = 0; }
 return;
 }
+const tutTab = ev.target.closest ? ev.target.closest('[data-tut-tab]') : null;
+if (tutTab) { showCertTutorial(tutTab.getAttribute('data-tut-tab')); return; }
 const pwBtn = ev.target.closest ? ev.target.closest('[data-copy-cert-password]') : null;
 if (pwBtn) {
 try { await navigator.clipboard.writeText('1'); } catch { /* ignore */ }
@@ -5575,42 +5601,104 @@ route();
 <div class="modal-overlay" id="cert-tutorial-overlay" role="dialog" aria-modal="true" aria-label="證書安裝教學">
   <div class="modal-box cert-tutorial">
     <h3 style="margin:0 0 4px">證書安裝教學</h3>
-    <p class="sub">照順序做即可，卡住先看最後的常見問題，還是不行再聯絡客服並附上錯誤畫面截圖。這份教學在「我的訂單」隨時可重複打開。</p>
-    <h4>1. 前置準備（開發者模式）</h4>
+    <p class="sub">預設顯示你購買時選的工具，也可切換看其他簽名軟體的教學。卡住先看最後的常見問題，還是不行再聯絡客服並附上錯誤畫面截圖。這份教學在「我的訂單」隨時可重複打開。</p>
+    <div class="tut-tabs" role="tablist" aria-label="簽名軟體教學切換">
+      <button type="button" data-tut-tab="quanneng">全能簽</button>
+      <button type="button" data-tut-tab="wanneng">萬能簽</button>
+      <button type="button" data-tut-tab="gbox">GBox</button>
+      <button type="button" data-tut-tab="rm-sign">RM 簽名</button>
+      <button type="button" data-tut-tab="files-only">只要檔案</button>
+    </div>
+    <div data-tut="quanneng">
+    <h4>1. 安裝全能簽</h4>
     <ol>
-      <li>安裝簽名工具時用 <b>Safari</b> 開啟交付頁，其他瀏覽器可能無法安裝。</li>
-      <li>iOS 16 以上先開開發者模式：設定 &gt; 隱私權與安全性 &gt; 開發者模式，開啟後依提示重新啟動。</li>
-      <li>重新啟動後跳出確認視窗，點「開啟」。</li>
+      <li>用 <b>Safari</b> 開訂單裡的證書交付頁，點全能簽安裝，跳出提示點「允許」下載 UDID 描述檔。</li>
+      <li>到「設定 &gt; 一般 &gt; VPN 與裝置管理」，點已下載的描述檔安裝，輸入鎖屏密碼確認。</li>
+      <li>回 Safari，點「立即安裝」，跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
     </ol>
-    <h4>2. 安裝簽名工具</h4>
+    <h4>2. 導入證書</h4>
     <ol>
-      <li>在訂單裡點「開啟證書交付頁」，點你購買時選的工具（全能簽／萬能簽／GBox）。</li>
-      <li>跳出安裝提示點「安裝」，回到桌面等圖示下載完成（圖示變亮、不再灰色）。</li>
-      <li>選 RM 簽名的客人不用這步：點客服給的專屬交付連結安裝，第一次開啟證書會自動匯入。</li>
+      <li>打開全能簽，點右下「Setting」，點「導入文件」。</li>
+      <li>選訂單裡下載的證書檔：先導入 p12（密碼是 <b>1</b>），再導入 mobileprovision，兩個都要。</li>
+      <li>點下方「Cert」確認證書顯示「證書有效」。</li>
     </ol>
-    <h4>3. 處理「未受信任」</h4>
-    <p>第一次開啟若顯示「未受信任的企業級開發者」：</p>
+    <h4>3. 簽名並安裝 App</h4>
     <ol>
-      <li>設定 &gt; 一般 &gt; VPN 與裝置管理。</li>
-      <li>點該開發者名稱 &gt; 信任。</li>
-      <li>回到桌面重新開啟工具。</li>
+      <li>點下方「Source」，選要簽的 IPA，點「簽名」。</li>
+      <li>選你剛導入的證書，點「立即簽名」等完成（大檔要等久一點）。</li>
+      <li>跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
     </ol>
-    <h4>4. 匯入證書</h4>
+    </div>
+    <div data-tut="wanneng">
+    <h4>1. 安裝萬能簽</h4>
     <ol>
-      <li>打開工具，進「證書」頁。</li>
-      <li>匯入訂單裡下載的證書檔（p12 與描述檔，兩個都要）。</li>
-      <li>p12 密碼是 <b>1</b>，匯入成功後設為預設證書。</li>
+      <li>用 <b>Safari</b> 開訂單裡的證書交付頁，點萬能簽安裝；若跳出下載描述檔提示，點「允許」。</li>
+      <li>若有下載描述檔：到「設定 &gt; 一般 &gt; VPN 與裝置管理」點描述檔安裝，輸入鎖屏密碼確認，再回 Safari 點「立即安裝」。</li>
+      <li>跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
     </ol>
-    <h4>5. 簽第一個 App</h4>
+    <h4>2. 導入證書</h4>
     <ol>
-      <li>在工具裡匯入 IPA 檔。</li>
-      <li>選擇你的證書，點「簽名」等完成。</li>
-      <li>點「安裝」，回到桌面等圖示下載完成再開啟。</li>
+      <li>在萬能簽裡找導入證書／導入文件的入口，選訂單裡下載的證書檔。</li>
+      <li>先導入 p12（密碼是 <b>1</b>），再導入 mobileprovision，兩個都要，確認證書顯示有效。</li>
     </ol>
+    <h4>3. 簽名並安裝 App</h4>
+    <ol>
+      <li>選要簽的 IPA，點「簽名」，選你剛導入的證書開始簽名。</li>
+      <li>簽完跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
+    </ol>
+    </div>
+    <div data-tut="gbox">
+    <h4>1. 安裝 GBox</h4>
+    <ol>
+      <li>用 <b>Safari</b> 開訂單裡的證書交付頁，點 GBox 安裝；若跳出下載描述檔提示，點「允許」。</li>
+      <li>若有下載描述檔：到「設定 &gt; 一般 &gt; VPN 與裝置管理」點描述檔安裝，輸入鎖屏密碼確認，再回 Safari 點「立即安裝」。</li>
+      <li>跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
+    </ol>
+    <h4>2. 導入證書</h4>
+    <ol>
+      <li>在 GBox 裡找導入證書／導入文件的入口，選訂單裡下載的證書檔。</li>
+      <li>先導入 p12（密碼是 <b>1</b>），再導入 mobileprovision，兩個都要，確認證書顯示有效。</li>
+    </ol>
+    <h4>3. 簽名並安裝 App</h4>
+    <ol>
+      <li>選要簽的 IPA，點「簽名」，選你剛導入的證書開始簽名。</li>
+      <li>簽完跳出安裝提示點「安裝」，回桌面等圖示下載完成再開啟。</li>
+    </ol>
+    </div>
+    <div data-tut="files-only">
+    <h4>只要證書檔案</h4>
+    <ol>
+      <li>下載訂單裡的 p12＋mobileprovision 兩個檔案。</li>
+      <li>在你慣用的簽名工具裡導入：先導入 p12（密碼是 <b>1</b>），再導入 mobileprovision，確認證書顯示有效。</li>
+      <li>選要簽的 IPA，選這張證書簽名，簽完點「安裝」，回桌面等完成再開啟。</li>
+      <li>還沒有簽名工具：到訂單裡的證書交付頁安裝全能簽／萬能簽／GBox，再照上面導入。</li>
+    </ol>
+    </div>
+    <div data-tut="rm-sign">
+    <p class="sub">照順序做，五步就能把 IPA 簽好裝到桌面。證書已內建在交付連結裡，不用自己匯入。</p>
+    <h4>1. 點交付連結安裝 RM 簽名</h4>
+    <p>點客服給的專屬交付連結，安裝 RM 簽名。你的證書已經內建在裡面，首次開啟就會自動匯入，不用自己匯 p12。請用 Safari 開啟連結，點「安裝到桌面」，系統跳出提示時選「安裝」。</p>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step1-install-link.jpg" alt="交付連結安裝畫面，點安裝到桌面" loading="lazy"></figure>
+    <h4>2. 選擇 IPA 檔案</h4>
+    <p>回「簽名」分頁，點「選擇 IPA 檔案」，選你要安裝的 IPA。</p>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step2-choose-ipa.jpg" alt="選擇 IPA 檔案" loading="lazy"></figure>
+    <h4>3. 確認 App 資訊與證書</h4>
+    <p>選好會顯示 App 名稱、Bundle ID 與版本，確認使用的是你的證書。名稱、Bundle ID、版本都可以改；不改就用原來的。想分身多開，點「Bundle ID 加隨機後綴」。</p>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step3a-app-info.jpg" alt="App 資訊" loading="lazy"></figure>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step3b-edit.jpg" alt="名稱、Bundle ID、版本欄位" loading="lazy"></figure>
+    <h4>4. 開始簽名</h4>
+    <p>點「開始簽名」，等解壓 → 簽名 → 打包完成。</p>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step4-sign.jpg" alt="開始簽名按鈕" loading="lazy"></figure>
+    <h4>5. 安裝到桌面</h4>
+    <p>看到「簽名完成」後點「安裝到桌面」，跳出系統提示時點「安裝」，回桌面等圖示下載完成就能開啟。安裝期間不要關閉 RM 簽名、不要切換 Wi-Fi。</p>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step5-install.jpg" alt="簽名完成與安裝到桌面按鈕" loading="lazy"></figure>
+    <figure class="tut-fig"><img src="tutorial/rm-sign/step6-prompt.jpg" alt="系統安裝提示" loading="lazy"></figure>
+    </div>
     <h4>常見問題</h4>
     <ul>
-      <li><b>無法驗證 App 完整性：</b>先刪掉桌面舊版再重新安裝；還是失敗可能是證書綁錯裝置或安裝連結過期，請聯絡客服。</li>
-      <li><b>未受信任的企業級開發者：</b>照第 3 步到「VPN 與裝置管理」點信任。</li>
+      <li><b>點安裝沒反應／描述檔沒跳出來：</b>確認用 Safari 開交付頁；描述檔下載後要先到「設定 &gt; 一般 &gt; VPN 與裝置管理」安裝，再回 Safari 點「立即安裝」。</li>
+      <li><b>證書顯示無效／已過期：</b>確認 p12 與 mobileprovision 兩個都導入、密碼正確；還是無效請聯絡客服（保固期內免費補發）。</li>
+      <li><b>無法驗證 App 完整性：</b>先刪掉桌面舊版再重新簽名安裝；還是失敗可能是證書綁錯裝置或安裝連結過期，請聯絡客服。</li>
       <li><b>安裝卡住不動：</b>換個網路（Wi-Fi／行動網路互換）再試，或重新啟動手機後重新安裝。</li>
       <li><b>證書到期／掉簽：</b>到期後簽的 App 會打不開；保固期內免費補發，請聯絡客服。</li>
       <li><b>證書可以給朋友用嗎：</b>不行，證書綁定你的裝置，轉傳也無法使用，轉傳造成失效不予補發。</li>
