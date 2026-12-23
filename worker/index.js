@@ -889,9 +889,11 @@ async function hasV11(env, now = Date.now()) {
   if (cached && cached.expiresAt > now) return cached.value;
   let value = false;
   try {
-    await env.DB.prepare('SELECT key FROM settings LIMIT 1 /*v11-probe*/').first();
-    await env.DB.prepare('SELECT id FROM order_items LIMIT 1 /*v11-probe-items*/').first();
-    await env.DB.prepare('SELECT id FROM coupons LIMIT 1 /*v11-probe-coupons*/').first();
+    await Promise.all([
+      env.DB.prepare('SELECT key FROM settings LIMIT 1 /*v11-probe*/').first(),
+      env.DB.prepare('SELECT id FROM order_items LIMIT 1 /*v11-probe-items*/').first(),
+      env.DB.prepare('SELECT id FROM coupons LIMIT 1 /*v11-probe-coupons*/').first(),
+    ]);
     value = true;
   } catch { value = false; }
   v11Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
@@ -912,9 +914,11 @@ async function hasV13(env, now = Date.now()) {
   if (cached && cached.expiresAt > now) return cached.value;
   let value = false;
   try {
-    await env.DB.prepare('SELECT id FROM stock_alerts LIMIT 1 /*v13-probe*/').first();
-    await env.DB.prepare('SELECT id FROM blacklist LIMIT 1 /*v13-probe-blacklist*/').first();
-    await env.DB.prepare('SELECT sale_price_twd FROM products LIMIT 1 /*v13-probe-sale*/').first();
+    await Promise.all([
+      env.DB.prepare('SELECT id FROM stock_alerts LIMIT 1 /*v13-probe*/').first(),
+      env.DB.prepare('SELECT id FROM blacklist LIMIT 1 /*v13-probe-blacklist*/').first(),
+      env.DB.prepare('SELECT sale_price_twd FROM products LIMIT 1 /*v13-probe-sale*/').first(),
+    ]);
     value = true;
   } catch { value = false; }
   v13Cache.set(env.DB, { value, expiresAt: now + 60 * 1000 });
@@ -4629,40 +4633,42 @@ export async function handleRequest(request, env, now = Date.now()) {
     if (path === '/health') return withCors(json({ ok: true, service: 'rm-studio-store' }));
 
     if (path === '/api/products' && request.method === 'GET') {
-      const v11 = await hasV11(env, now);
-      const v13 = await hasV13(env, now);
+      // 效能：以前逐商品查庫存（13 商品 = 13+ 次循序 D1 查詢，實測約 5 秒）。
+      // 改單一 JOIN 查詢算庫存，探測/settings/stars 並行。
+      const [v11, v13, notDisabled, settings, stars] = await Promise.all([
+        hasV11(env, now), hasV13(env, now), notDisabledSql(env, now),
+        getSettings(env, now), starsEnabled(env, now),
+      ]);
       const { results } = await env.DB.prepare(
-        `SELECT id, name, variant_label, price_twd, fulfillment
-           ${v11 ? ', description' : ", '' AS description"}
-           ${v13 ? ', sale_price_twd, sale_start_at, sale_end_at'
+        `SELECT p.id, p.name, p.variant_label, p.price_twd, p.fulfillment
+           ${v11 ? ', p.description' : ", '' AS description"}
+           ${v13 ? ', p.sale_price_twd, p.sale_start_at, p.sale_end_at'
              : ', NULL AS sale_price_twd, NULL AS sale_start_at, NULL AS sale_end_at'}
-           FROM products WHERE active = 1 ORDER BY sort ASC /*products*/`
-      ).all();
-      const products = [];
-      for (const p of results) {
-        const notDisabled = await notDisabledSql(env, now);
-        const stock = await env.DB.prepare(
-          `SELECT COUNT(*) AS c FROM inventory_items
-            WHERE product_id = ?
-              AND (status = 'available' OR (status = 'reserved' AND reserved_until < ?))${notDisabled}`
-        ).bind(p.id, now).first();
+           , COUNT(i.id) AS stock_count
+           FROM products p
+           LEFT JOIN inventory_items i ON i.product_id = p.id
+             AND (i.status = 'available'
+               OR (i.status = 'reserved' AND i.reserved_until < ?))${notDisabled.replace(/disabled/g, 'i.disabled')}
+           WHERE p.active = 1
+           GROUP BY p.id ORDER BY p.sort ASC /*products*/`
+      ).bind(now).all();
+      const products = results.map((p) => {
         const madeToOrder = isMadeToOrder(p);
-        products.push({
-          ...p,
+        const { stock_count, ...rest } = p;
+        return {
+          ...rest,
           description: p.description || '',
           fulfillment: madeToOrder ? 'made_to_order' : 'stock',
           salePriceTwd: p.sale_price_twd ?? null,
           saleStartAt: p.sale_start_at ?? null,
           saleEndAt: p.sale_end_at ?? null,
           effectivePriceTwd: effectivePrice(p, now),
-          stockAvailable: madeToOrder ? null : (stock?.c ?? 0),
-        });
-      }
-      const settings = await getSettings(env, now);
+          stockAvailable: madeToOrder ? null : (stock_count ?? 0),
+        };
+      });
       const announcement = settings.announcement?.enabled && settings.announcement.text
         ? settings.announcement : null;
-      return withCors(json({ products, announcement,
-        starsEnabled: await starsEnabled(env, now) }));
+      return withCors(json({ products, announcement, starsEnabled: stars }));
     }
 
     if (path === '/api/quote' && request.method === 'POST') {
