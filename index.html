@@ -27,7 +27,7 @@ img,svg{max-width:100%}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);
   backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;gap:18px;padding:10px 0;min-height:58px;width:100%}
+.nav{display:flex;align-items:center;gap:18px;padding-top:10px;padding-bottom:10px;min-height:58px;width:100%}
 .nav-top{display:contents}
 .nav-account{display:flex;align-items:center;gap:14px;order:3;flex:none}
 .nav-account a{color:var(--text);font-weight:500;white-space:nowrap}
@@ -338,16 +338,16 @@ footer a{color:var(--text)}
 @media (max-width:640px){
   .wrap{padding:0 16px}
   /* 手機導覽兩列 flex：第1列 logo＋頭像/登出（或登入），第2列連結均分，永不溢出 */
-  .nav{flex-direction:column;align-items:stretch;gap:0;padding:8px 0 2px;min-height:0}
+  .nav{flex-direction:column;align-items:stretch;gap:0;padding-top:8px;padding-bottom:2px;min-height:0}
   .nav-top{display:flex;align-items:center;justify-content:space-between;
     width:100%;min-width:0;gap:12px}
   .logo{order:0;min-width:0}
   .logo img{height:28px}
   .nav-account{order:0;margin-left:auto;gap:10px;font-size:.95rem}
   .nav-links{order:0;margin-left:0;width:100%;min-width:0;flex-wrap:nowrap;
-    gap:2px;justify-content:space-between}
-  .nav-links a{flex:0 1 auto;min-width:0;text-align:center;
-    font-size:.88rem;padding:8px 1px;letter-spacing:-.01em}
+    gap:4px;justify-content:space-between}
+  .nav-links a{flex:none;text-align:center;white-space:nowrap;
+    font-size:clamp(.66rem,3.2vw,.88rem);padding:8px 0;letter-spacing:-.01em}
   .nav .hide-sm{display:none}
   .user-chip{max-width:none;padding:3px}
   .user-chip .uemail{display:none}
@@ -1331,7 +1331,7 @@ footer a{color:var(--text)}
       <a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener">證書安裝教學</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.23-2</div>
+    <div class="version">v2026.12.23-3</div>
   </div>
 </footer>
 
