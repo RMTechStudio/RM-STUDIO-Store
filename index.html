@@ -276,6 +276,9 @@ textarea{min-height:120px;resize:vertical}
   max-width:520px;max-height:92vh;overflow-y:auto}
 @media (min-width:641px){.modal-overlay{align-items:center;padding:20px}
   .modal-box{border-radius:20px}}
+.cert-tutorial h4{margin:18px 0 6px;font-size:1.02rem}
+.cert-tutorial ol,.cert-tutorial ul{margin:6px 0;padding-left:22px;line-height:1.7}
+.cert-tutorial p{line-height:1.7;margin:6px 0}
 /* 公告橫幅 */
 #announcement-bar{display:none;background:#1d1d1f;color:#f5f5f7}
 #announcement-bar .wrap{display:flex;align-items:center;gap:12px;padding-top:10px;padding-bottom:10px}
@@ -379,7 +382,6 @@ footer a{color:var(--text)}
       <a href="#how" class="hide-sm">購買流程</a>
       <a href="#faq" class="hide-sm">常見問題</a>
       <a href="#/order-status">訂單查詢</a>
-      <a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener" title="證書安裝教學">證書教學</a>
       <a href="#/my-orders">我的訂單</a>
       <a href="#/redeem">兌換</a>
       <a href="#/cart" id="nav-cart">購物車<span id="cart-badge">0</span></a>
@@ -536,7 +538,7 @@ footer a{color:var(--text)}
             <li>保固期內掉簽免費補發（見保固規則）</li>
             <li>付款確認後由客服處理交付，請稍候客服通知</li>
           </ul>
-          <p class="sub" style="margin:10px 0 0">購買前可先看 <a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener">證書安裝教學</a>；選全能簽／萬能簽／GBox 的客人交付後在 <a href="https://rmtechstudio.github.io/RM-Delivery/" target="_blank" rel="noopener">證書交付頁</a> 自行安裝工具＋匯入證書，選 RM 簽名的客人等客服給專屬交付連結。</p>
+          <p class="sub" style="margin:10px 0 0">購買後安裝教學會附在「我的訂單」，可隨時重複查看；選全能簽／萬能簽／GBox 交付後自行安裝工具＋匯入證書，選 RM 簽名等客服給專屬交付連結。</p>
           <p class="product-desc" id="cert-iphone-desc" data-desc-for="cert-iphone-35" style="display:none"></p>
           <div class="stock" data-stock-for="cert-iphone-35">客服處理交付（非即時交付，付款確認後請稍候客服通知）</div>
           <div class="card-actions">
@@ -565,7 +567,7 @@ footer a{color:var(--text)}
             <li>保固期內掉簽免費補發（見保固規則）</li>
             <li>付款確認後由客服處理交付，請稍候客服通知</li>
           </ul>
-          <p class="sub" style="margin:10px 0 0">購買前可先看 <a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener">證書安裝教學</a>；選全能簽／萬能簽／GBox 的客人交付後在 <a href="https://rmtechstudio.github.io/RM-Delivery/" target="_blank" rel="noopener">證書交付頁</a> 自行安裝工具＋匯入證書，選 RM 簽名的客人等客服給專屬交付連結。</p>
+          <p class="sub" style="margin:10px 0 0">購買後安裝教學會附在「我的訂單」，可隨時重複查看；選全能簽／萬能簽／GBox 交付後自行安裝工具＋匯入證書，選 RM 簽名等客服給專屬交付連結。</p>
           <p class="product-desc" id="cert-ipad-desc" data-desc-for="cert-ipad-20" style="display:none"></p>
           <div class="stock" data-stock-for="cert-ipad-20">客服處理交付（非即時交付，付款確認後請稍候客服通知）</div>
           <div class="card-actions">
@@ -704,7 +706,7 @@ footer a{color:var(--text)}
           <p style="margin-top:10px"><button class="btn ghost" id="co-udid-auto" type="button">自動取得 UDID</button></p>
           <div class="msg" id="co-udid-msg" role="alert"></div>
           <label>簽名工具（必選）</label>
-          <p class="sub" style="margin-top:4px">選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具，再匯入客服給的證書檔；選 RM 簽名：客服給專屬交付連結，安裝後證書自動匯入；只要證書檔案：交付 p12＋描述檔＋密碼，請自行匯入你的簽名工具。安裝步驟可先看<a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener">證書安裝教學</a>。</p>
+          <p class="sub" style="margin-top:4px">選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具，再匯入客服給的證書檔；選 RM 簽名：客服給專屬交付連結，安裝後證書自動匯入；只要證書檔案：交付 p12＋描述檔＋密碼，請自行匯入你的簽名工具。購買後安裝教學會附在「我的訂單」，可重複查看。</p>
           <div class="payopts" id="co-sign-tools">
             <label class="payopt"><input type="radio" name="sign-tool" value="rm-sign" checked>
               <span><span class="t">RM 簽</span><br><span class="d">本店簽名工具，客服給專屬交付連結，安裝後證書自動匯入。</span></span></label>
@@ -1328,10 +1330,9 @@ footer a{color:var(--text)}
       <a href="#/privacy">隱私權政策</a>
       <a href="#/contact" class="hide-sm">聯絡我們</a>
       <a href="#/order-status">訂單查詢</a>
-      <a href="https://rmtechstudio.github.io/RM-Delivery/tutorial.html" target="_blank" rel="noopener">證書安裝教學</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.23-3</div>
+    <div class="version">v2026.12.23-4</div>
   </div>
 </footer>
 
@@ -1426,12 +1427,11 @@ function certPasswordHtml() {
 return '<div class="warnbox" style="margin-top:12px"><b>' + CERT_PASSWORD_NOTE + '</b> '
 + '<button class="btn small ghost" type="button" data-copy-cert-password>複製密碼</button></div>';
 }
-// 證書交付頁／教學（只在證書訂單交付內容顯示；依所選工具分文案，不要混）
+// 證書交付頁（外部安裝連結）＋站內教學（只在證書訂單顯示；依所選工具分文案，不要混）
 const CERT_DELIVERY_URL = 'https://rmtechstudio.github.io/RM-Delivery/';
-const CERT_TUTORIAL_URL = 'https://rmtechstudio.github.io/RM-Delivery/tutorial.html';
 function certDeliveryHtml(signTool) {
-const tutorialBtn = '<a class="btn small ghost" href="' + CERT_TUTORIAL_URL
-+ '" target="_blank" rel="noopener">看安裝教學</a>';
+const tutorialBtn = '<button class="btn small ghost" type="button" data-cert-tutorial>'
++ '看安裝教學（站內，可重複查看）</button>';
 if (signTool === 'rm-sign') {
 return '<div class="warnbox" style="margin-top:12px"><b>你選的是 RM 簽名：不用到證書交付頁安裝。</b>'
 + '客服會另外給你專屬交付連結（在上方交付內容或客服訊息裡），用 Safari 點連結安裝 RM 簽名，'
@@ -1459,6 +1459,12 @@ return '<div class="warnbox" style="margin-top:12px"><b>證書安裝方式依你
 + deliveryBtn + ' ' + tutorialBtn + '</div>';
 }
 document.addEventListener('click', async (ev) => {
+const tutBtn = ev.target.closest ? ev.target.closest('[data-cert-tutorial]') : null;
+if (tutBtn) {
+const ov = document.getElementById('cert-tutorial-overlay');
+if (ov) { ov.classList.add('on'); ov.querySelector('.modal-box').scrollTop = 0; }
+return;
+}
 const pwBtn = ev.target.closest ? ev.target.closest('[data-copy-cert-password]') : null;
 if (pwBtn) {
 try { await navigator.clipboard.writeText('1'); } catch { /* ignore */ }
@@ -1796,7 +1802,7 @@ deliveryViewed: it.deliveryViewed || it.delivery_viewed,
 deliveryFiles: it.deliveryFiles || [],
 }));
 }
-function orderItemsHtml(o, withDelivery) {
+function orderItemsHtml(o, withDelivery, showCertGuide) {
 const items = orderItemsOf(o);
 if (!items.length) return '';
 let certGuideShown = false;
@@ -1809,10 +1815,14 @@ if (withDelivery && it.deliveryToken) {
 html += '<p style="margin:4px 0 8px"><a class="btn small" href="#/delivery?token='
 + encodeURIComponent(it.deliveryToken) + '">查看帳號資訊（可重複開啟）</a></p>';
 html += deliveryFilesHtml(it.deliveryToken, it.deliveryFiles);
-if (isCertId(it.productId) && !certGuideShown) {
-certGuideShown = true;
-html += certPasswordHtml() + certDeliveryHtml(o.signTool || o.sign_tool || '');
 }
+// 證書教學只給買證書的人：我的訂單（showCertGuide）處理中／已交付都顯示，可重複開；
+// 訂單查詢（id+email）與後台不顯示，避免公開連結外流。
+if (showCertGuide && isCertId(it.productId) && !certGuideShown
+&& (it.deliveryToken || ['procuring', 'delivered', 'paid'].includes(it.status || o.status))) {
+certGuideShown = true;
+html += (it.deliveryToken ? certPasswordHtml() : '')
++ certDeliveryHtml(o.signTool || o.sign_tool || '');
 }
 return html;
 }).join('') + '</div>';
@@ -2103,7 +2113,7 @@ let html = '<div class="my-order"><div class="row"><span class="title">'
 + '<div class="meta">' + escHtml(STATUS_TEXT[o.status] || o.status) + '</div>'
 + (o.status === 'pending' ? reserveCountdownHtml(o.expiresAt) : '')
 + orderDiscountsHtml(o)
-+ orderItemsHtml(o, true);
++ orderItemsHtml(o, true, true);
 const itemTokens = items.some((it) => it.deliveryToken);
 if (!itemTokens && o.deliveryToken) {
 html += '<p style="margin:10px 0 0"><a class="btn small" href="#/delivery?token='
@@ -4068,7 +4078,7 @@ const label = it
 + ' × ' + it.qty + '（處理完成後貼上，客人以交付連結領取）'
 : '交付內容（處理完成後貼上，客人以交付連結領取）';
 const certHint = (it ? isCertId(it.productId) : isCertId(o.product_id))
-? '<div class="sub">提示：p12 密碼、證書交付頁與安裝教學連結已自動附在客人交付內容，不用另外貼。' + '選全能簽／萬能簽／GBox／只要檔案：上傳 p12＋描述檔即可，客人自行安裝＋匯入；' + '選 RM 簽名：把專屬交付連結貼在交付內容，客人不用到交付頁安裝。</div>' : '';
+? '<div class="sub">提示：p12 密碼、證書交付頁連結與站內安裝教學已自動附在客人訂單，不用另外貼。' + '選全能簽／萬能簽／GBox／只要檔案：上傳 p12＋描述檔即可，客人自行安裝＋匯入；' + '選 RM 簽名：把專屬交付連結貼在交付內容，客人不用到交付頁安裝。</div>' : '';
 return '<div class="fulfill-box"><label>' + escHtml(label) + '</label>' + certHint
 + '<textarea data-fulfill-text="' + escHtml(o.id) + '" data-fulfill-item="'
 + escHtml(itemId) + '" placeholder="例：安裝連結／帳號登入資訊（已上傳交付檔案時可留空）"></textarea>'
@@ -4107,7 +4117,7 @@ return '<div class="admin-order">'
 + (o.status === 'delivered' && madeToOrder
 ? '<div class="fulfill-box"><label>交付檔案管理（已交付，可新增／刪除／取代，客人重新開啟交付頁即可下載）</label>'
 + (madeItems.some((it) => isCertId(it.productId)) || isCertId(o.product_id)
-? '<div class="sub">提示：p12 密碼、證書交付頁與安裝教學連結已自動附在客人交付內容，不用另外貼。' + '選全能簽／萬能簽／GBox／只要檔案：上傳 p12＋描述檔即可，客人自行安裝＋匯入；' + '選 RM 簽名：把專屬交付連結貼在交付內容，客人不用到交付頁安裝。</div>' : '')
+? '<div class="sub">提示：p12 密碼、證書交付頁連結與站內安裝教學已自動附在客人訂單，不用另外貼。' + '選全能簽／萬能簽／GBox／只要檔案：上傳 p12＋描述檔即可，客人自行安裝＋匯入；' + '選 RM 簽名：把專屬交付連結貼在交付內容，客人不用到交付頁安裝。</div>' : '')
 + fileBoxHtml('') + '</div>' : '')
 + (canAct
 ? '<div class="admin-actions"><button class="btn small" data-admin-confirm="' + escHtml(o.id) + '" type="button">' + confirmLabel + '</button>'
@@ -5509,6 +5519,62 @@ $('#delivery-copy').textContent = '已複製';
 });
 route();
 });
+</script>
+
+<div class="modal-overlay" id="cert-tutorial-overlay" role="dialog" aria-modal="true" aria-label="證書安裝教學">
+  <div class="modal-box cert-tutorial">
+    <h3 style="margin:0 0 4px">證書安裝教學</h3>
+    <p class="sub">照順序做即可，卡住先看最後的常見問題，還是不行再聯絡客服並附上錯誤畫面截圖。這份教學在「我的訂單」隨時可重複打開。</p>
+    <h4>1. 前置準備（開發者模式）</h4>
+    <ol>
+      <li>安裝簽名工具時用 <b>Safari</b> 開啟交付頁，其他瀏覽器可能無法安裝。</li>
+      <li>iOS 16 以上先開開發者模式：設定 &gt; 隱私權與安全性 &gt; 開發者模式，開啟後依提示重新啟動。</li>
+      <li>重新啟動後跳出確認視窗，點「開啟」。</li>
+    </ol>
+    <h4>2. 安裝簽名工具</h4>
+    <ol>
+      <li>在訂單裡點「開啟證書交付頁」，點你購買時選的工具（全能簽／萬能簽／GBox）。</li>
+      <li>跳出安裝提示點「安裝」，回到桌面等圖示下載完成（圖示變亮、不再灰色）。</li>
+      <li>選 RM 簽名的客人不用這步：點客服給的專屬交付連結安裝，第一次開啟證書會自動匯入。</li>
+    </ol>
+    <h4>3. 處理「未受信任」</h4>
+    <p>第一次開啟若顯示「未受信任的企業級開發者」：</p>
+    <ol>
+      <li>設定 &gt; 一般 &gt; VPN 與裝置管理。</li>
+      <li>點該開發者名稱 &gt; 信任。</li>
+      <li>回到桌面重新開啟工具。</li>
+    </ol>
+    <h4>4. 匯入證書</h4>
+    <ol>
+      <li>打開工具，進「證書」頁。</li>
+      <li>匯入訂單裡下載的證書檔（p12 與描述檔，兩個都要）。</li>
+      <li>p12 密碼是 <b>1</b>，匯入成功後設為預設證書。</li>
+    </ol>
+    <h4>5. 簽第一個 App</h4>
+    <ol>
+      <li>在工具裡匯入 IPA 檔。</li>
+      <li>選擇你的證書，點「簽名」等完成。</li>
+      <li>點「安裝」，回到桌面等圖示下載完成再開啟。</li>
+    </ol>
+    <h4>常見問題</h4>
+    <ul>
+      <li><b>無法驗證 App 完整性：</b>先刪掉桌面舊版再重新安裝；還是失敗可能是證書綁錯裝置或安裝連結過期，請聯絡客服。</li>
+      <li><b>未受信任的企業級開發者：</b>照第 3 步到「VPN 與裝置管理」點信任。</li>
+      <li><b>安裝卡住不動：</b>換個網路（Wi-Fi／行動網路互換）再試，或重新啟動手機後重新安裝。</li>
+      <li><b>證書到期／掉簽：</b>到期後簽的 App 會打不開；保固期內免費補發，請聯絡客服。</li>
+      <li><b>證書可以給朋友用嗎：</b>不行，證書綁定你的裝置，轉傳也無法使用，轉傳造成失效不予補發。</li>
+    </ul>
+    <p class="sub">證書檔與密碼請勿轉傳給他人。安裝連結失效請聯絡客服重新提供。</p>
+    <p style="margin-top:16px"><button class="btn" type="button" id="cert-tutorial-close" style="width:100%">關閉教學</button></p>
+  </div>
+</div>
+<script>
+document.getElementById('cert-tutorial-close').addEventListener('click', () =>
+  document.getElementById('cert-tutorial-overlay').classList.remove('on'));
+document.getElementById('cert-tutorial-overlay').addEventListener('click', (ev) => {
+  if (ev.currentTarget === ev.target) ev.currentTarget.classList.remove('on'); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape')
+  document.getElementById('cert-tutorial-overlay').classList.remove('on'); });
 </script>
 <div class="share-toast" id="share-toast" role="status" style="display:none"></div>
 </body>
