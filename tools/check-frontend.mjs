@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.23-5',
+  'v2026.12.24-2',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -393,8 +393,21 @@ check('v5 cert guide in my-orders delivered only (not pending/awaiting/procuring
   && !html.includes("['pending', 'awaiting_confirmation', 'procuring', 'delivered'")
   && !html.includes("'expired', 'rejected'")
   && html.includes('看安裝教學（站內，可重複查看）')
-  && html.includes('開發者模式') && html.includes('VPN 與裝置管理')
-  && html.includes('匯入證書') && html.includes('簽第一個 App') && html.includes('常見問題'));
+  && html.includes('VPN 與裝置管理') && html.includes('常見問題'));
+check('v2026.12.24-2 tutorial: all tools switchable, RM-sign screenshots, no dev-mode/trust steps',
+  !html.includes('開發者模式') && !html.includes('未受信任') && !html.includes('信任開發者')
+  && html.includes('允許」下載 UDID 描述檔') && html.includes('輸入鎖屏密碼')
+  && html.includes('回 Safari，點「立即安裝」')
+  && html.includes('Setting') && html.includes('導入文件') && html.includes('證書有效')
+  && html.includes('Source') && html.includes('立即簽名')
+  && ['quanneng','wanneng','gbox','rm-sign','files-only'].every((k) =>
+    html.includes('data-tut="' + k + '"') && html.includes('data-tut-tab="' + k + '"'))
+  && html.includes('function showCertTutorial(tool, purchasedTool)') && html.includes('（你選的）') && html.includes('ov.dataset.purchasedTool')
+  && html.includes("data-cert-tutorial=\"'")
+  && (html.match(/tutorial\/rm-sign\/step/g) || []).length === 7
+  && html.includes('點交付連結安裝 RM 簽名') && html.includes('證書已內建在交付連結裡')
+  && html.includes('選擇 IPA 檔案') && html.includes('開始簽名') && html.includes('安裝到桌面')
+  && !html.includes('圖 A1') && !html.includes('圖 B：'));
 check('cert card/checkout/redeem copy matches delivery flow',
   html.includes('選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具')
   && html.includes('選 RM 簽名：客服給專屬交付連結')
@@ -410,7 +423,7 @@ check('admin hint: delivery page auto-attached, RM-sign paste link',
   const end = html.indexOf("document.addEventListener('click'", start);
   let fn = null;
   try {
-    fn = new Function("const SIGN_TOOL_LABELS = { quanneng: '全能簽', wanneng: '萬能簽', gbox: 'GBox', 'rm-sign': 'RM 簽', 'files-only': '只要證書檔案' };"
+    fn = new Function("const escHtml = (v) => String(v == null ? '' : v); const SIGN_TOOL_LABELS = { quanneng: '全能簽', wanneng: '萬能簽', gbox: 'GBox', 'rm-sign': 'RM 簽', 'files-only': '只要證書檔案' };"
       + html.slice(start, end) + '; return certDeliveryHtml;')();
   } catch { fn = null; }
   const D = 'https://rmtechstudio.github.io/RM-Delivery/';
@@ -420,7 +433,7 @@ check('admin hint: delivery page auto-attached, RM-sign paste link',
     && fn('quanneng').includes(D) && fn('quanneng').includes(T) && fn('quanneng').includes('全能簽')
     && fn('wanneng').includes(D) && fn('gbox').includes(D)
     && fn('files-only').includes(D) && fn('files-only').includes(T)
-    && fn('rm-sign').includes(T) && !fn('rm-sign').includes('href="' + D + '"')
+    && fn('rm-sign').includes('data-cert-tutorial="rm-sign"') && fn('quanneng').includes('data-cert-tutorial="quanneng"') && !fn('rm-sign').includes('href="' + D + '"')
     && fn('rm-sign').includes('專屬交付連結')
     && fn('').includes(D) && fn('').includes(T));
 }
