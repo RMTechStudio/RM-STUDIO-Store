@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.23-4',
+  'v2026.12.23-5',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -179,7 +179,7 @@ const fixedWidths = [...html.matchAll(/(?:^|[;{]\s*)width:\s*(\d{3,})px/g)]
 check('no fixed widths > 400px', fixedWidths.length === 0, fixedWidths.join(', '));
 
 check('openProofReport sets proofReportActive before hash change (no checkout reset)',
-  /proofReportActive = true;[^}]*location\.hash = '#\/checkout';\s*route\(\);\s*showPaymentInstructions/.test(html)
+  /proofReportActive = true;[^}]*navigate\('#\/checkout'\);[^}]*showPaymentInstructions/.test(html)
   && (html.match(/proofReportActive = false;/g) || []).length >= 3);
 check('disney plan selector has descendant space (blue frame moves)',
   html.includes("$$('#disney-plans .plan')") && !html.includes("$$('#disney-plans.plan')")
@@ -386,10 +386,12 @@ check('v4 tutorial NOT public + in-site: only delivery-page install URL remains'
     html.includes('.nav-links a{flex:none;text-align:center;white-space:nowrap')
     && html.includes('font-size:clamp(.66rem,3.2vw,.88rem);padding:8px 0'));
 }
-check('v4 cert guide only in my-orders (procuring/delivered, repeatable) + delivery page',
+check('v5 cert guide in my-orders delivered only (not pending/awaiting/procuring), repeatable',
   html.includes('function orderItemsHtml(o, withDelivery, showCertGuide)')
   && html.includes('orderItemsHtml(o, true, true)')
-  && html.includes("['procuring', 'delivered', 'paid'].includes(it.status || o.status)")
+  && html.includes("(it.deliveryToken || certStatus === 'delivered')")
+  && !html.includes("['pending', 'awaiting_confirmation', 'procuring', 'delivered'")
+  && !html.includes("'expired', 'rejected'")
   && html.includes('看安裝教學（站內，可重複查看）')
   && html.includes('開發者模式') && html.includes('VPN 與裝置管理')
   && html.includes('匯入證書') && html.includes('簽第一個 App') && html.includes('常見問題'));
@@ -422,6 +424,21 @@ check('admin hint: delivery page auto-attached, RM-sign paste link',
     && fn('rm-sign').includes('專屬交付連結')
     && fn('').includes(D) && fn('').includes(T));
 }
+check('v5 perf: instant tap feedback + touch-action + no smooth scroll',
+  html.includes('touch-action:manipulation') && html.includes('.btn:active')
+  && html.includes("addEventListener('pointerdown'") && html.includes('aria-busy')
+  && !html.includes('scroll-behavior:smooth'));
+check('v5 perf: navigate once (no hash+route double render)',
+  html.includes('function navigate(hash)')
+  && !/location\.hash = [^;]+; route\(\);/.test(html));
+check('v5 perf: products cache + in-flight dedupe + plan render signature',
+  html.includes('rm-products-cache-v1') && html.includes('applyCachedProducts()')
+  && html.includes('refreshStockInFlight') && html.includes('disneyPlansSig')
+  && html.includes('certPlansSig') && html.includes('moreProductsSig'));
+check('v5 perf: firebase defer + preconnect + mobile header no backdrop blur',
+  html.includes('<script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">')
+  && html.includes('rel="preconnect" href="https://rm-studio-store.rmcpmstore.workers.dev"')
+  && html.includes('backdrop-filter:none'));
 console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll frontend checks passed.');
 process.exit(failures ? 1 : 0);
 
