@@ -87,6 +87,17 @@ h2{font-size:1.7rem;margin:0 0 8px;font-weight:800;letter-spacing:-.01em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
   padding:26px;position:relative;box-shadow:var(--shadow);display:flex;flex-direction:column}
 .card.featured{border-color:#1d1d1f;box-shadow:var(--shadow-lg)}
+/* Border beam：推薦卡邊框流光（純 CSS，低調銀藍光繞邊框） */
+@property --beam-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+.card.featured::before{content:'';position:absolute;inset:-1px;border-radius:calc(var(--radius) + 1px);
+  padding:1.5px;pointer-events:none;z-index:2;
+  background:conic-gradient(from var(--beam-angle),transparent 0deg,transparent 300deg,
+    rgba(0,113,227,.55) 330deg,rgba(29,29,31,.85) 345deg,transparent 360deg);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask-composite:exclude;animation:beam-spin 4.5s linear infinite}
+@keyframes beam-spin{to{--beam-angle:360deg}}
+@media (prefers-reduced-motion:reduce){.card.featured::before{animation:none}}
 .card-media{height:104px;border-radius:14px;margin:-6px -6px 20px;display:flex;
   align-items:center;justify-content:center;background:var(--soft);
   font-size:1.9rem;font-weight:900;letter-spacing:.04em;color:#1d1d1f;text-align:center;padding:0 12px}
@@ -1343,7 +1354,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.24-2</div>
+    <div class="version">v2026.12.25-1</div>
   </div>
 </footer>
 
