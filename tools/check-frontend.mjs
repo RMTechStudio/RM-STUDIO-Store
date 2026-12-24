@@ -33,7 +33,7 @@ check('no duplicate ids', dupes.length === 0, dupes.length ? dupes.join(', ') : 
 
 // 3) Required content (products, policies, version, demo labeling)
 const required = [
-  'v2026.12.25-1',
+  'v2026.12.25-2',
   '轉出地址（必填）', '請填寫轉出地址（你轉出 USDT 的 TRC20 地址）',
   // v2026.12.14-1: iOS 證書六品項 + UDID 自動填入
   'iOS 個人證書（iPhone）', 'iOS 個人證書（iPad）',
@@ -408,9 +408,11 @@ check('v2026.12.24-2 tutorial: all tools switchable, RM-sign screenshots, no dev
   && html.includes('點交付連結安裝 RM 簽名') && html.includes('證書已內建在交付連結裡')
   && html.includes('選擇 IPA 檔案') && html.includes('開始簽名') && html.includes('安裝到桌面')
   && !html.includes('圖 A1') && !html.includes('圖 B：'));
-check('v2026.12.25-1 border beam on featured card, reduced-motion respected',
+check('v2026.12.25-2 border beam on featured card, reduced-motion respected',
   html.includes('@property --beam-angle') && html.includes('.card.featured::before')
   && html.includes('conic-gradient(from var(--beam-angle)')
+  && html.includes('.card.featured>:not(.tag){position:relative;z-index:1}')
+  && html.includes('pointer-events:none;z-index:0')
   && html.includes('@media (prefers-reduced-motion:reduce){.card.featured::before{animation:none}}'));
 check('cert card/checkout/redeem copy matches delivery flow',
   html.includes('選全能簽／萬能簽／GBox：交付後到證書交付頁自行安裝工具')
