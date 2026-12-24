@@ -313,6 +313,23 @@ textarea{min-height:120px;resize:vertical}
 .card-actions{display:grid;gap:10px;margin-top:auto}
 .card.share-highlight{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .3s}
 .share-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:999px;z-index:9999;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:92vw;text-align:center}
+/* Motion rules（v2026.12.25-3）：彈簧進場、狀態交叉淡入、等寬數字、同心圓角 */
+:root{--radius:24px}
+.price,.sale-countdown,.reserve-countdown,.stock,.plan .p,.summary .total,.cart-row .line-total,.my-order .amount{font-variant-numeric:tabular-nums}
+.card-media{border-radius:12px;margin:-14px -14px 20px}
+.tag{top:22px;right:22px}
+.price{position:relative}
+.reserve-countdown{transition:background-color .5s,border-color .5s,color .5s}
+.plan{transition:border-color .25s,background-color .25s,box-shadow .25s,transform .35s cubic-bezier(.22,1.36,.36,1)}
+.auth-tabs button{transition:background-color .25s,color .25s,box-shadow .25s}
+.btn{transition:background .15s,transform .35s cubic-bezier(.22,1.36,.36,1),opacity .15s}
+.modal-overlay.on{animation:overlay-fade .3s ease-out}
+.modal-overlay.on .modal-box{animation:sheet-spring .5s cubic-bezier(.22,1.28,.36,1)}
+@keyframes overlay-fade{from{opacity:0}}
+@keyframes sheet-spring{from{transform:translateY(64px);opacity:.4}}
+.share-toast{animation:toast-spring .45s cubic-bezier(.22,1.36,.36,1)}
+@keyframes toast-spring{from{transform:translate(-50%,18px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.modal-overlay.on,.modal-overlay.on .modal-box,.share-toast{animation:none}.plan,.btn,.reserve-countdown{transition:none}}
 /* 購物車 */
 #nav-cart{position:relative}
 #cart-badge{display:none;background:var(--accent);color:#fff;border-radius:999px;
@@ -1356,7 +1373,7 @@ footer a{color:var(--text)}
       <a href="#/order-status">訂單查詢</a>
     </div>
     <div>RM STUDIO・數位商品商店。付款方式：銀行匯款／Apple 點數／USDT (TRC20)／Telegram 星星（僅 CPM2 成品號）。CPM2 現貨自動發號，Disney+ 由客服處理交付。客服：<a class="cfg-contact-fb-link" href="#" target="_blank" rel="noopener">Facebook 私訊</a></div>
-    <div class="version">v2026.12.25-2</div>
+    <div class="version">v2026.12.25-3</div>
   </div>
 </footer>
 
@@ -2187,6 +2204,24 @@ showMsg('#my-orders-msg', (err && err.message && err.message !== 'load failed')
 }
 }
 
+/* 價格切換交叉淡入：新舊重疊淡換，不硬切 */
+function crossfadePrice(el, html) {
+if (!el) return;
+el.querySelectorAll('[data-price-ghost]').forEach((g) => g.remove());
+if (el.dataset.priceHtml === html || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+el.innerHTML = html; el.dataset.priceHtml = html; return; }
+const old = el.cloneNode(true);
+old.removeAttribute('id'); old.setAttribute('aria-hidden', 'true'); old.dataset.priceGhost = '1';
+Object.assign(old.style, { position:'absolute', left:'0', top:'0', width:'100%', margin:'0', pointerEvents:'none' });
+el.innerHTML = html; el.dataset.priceHtml = html; el.appendChild(old);
+el.animate([{ opacity:.25, transform:'translateY(5px)' }, { opacity:1, transform:'translateY(0)' }],
+{ duration:300, easing:'ease-out' });
+const fade = old.animate([{ opacity:1, transform:'translateY(0)' }, { opacity:0, transform:'translateY(-5px)' }],
+{ duration:300, easing:'ease-out', fill:'forwards' });
+fade.onfinish = () => old.remove();
+setTimeout(() => old.remove(), 450);
+}
+
 /* ---------------- Disney+ 方案選擇 ---------------- */
 let disneyPlansSig = '';
 function renderDisneyPlans() {
@@ -2217,7 +2252,7 @@ box.appendChild(btn);
 }
 function selectDisneyPlan(id) {
 const p = PRODUCTS[id];
-$('#disney-price').innerHTML = priceHtml(p);
+crossfadePrice($('#disney-price'), priceHtml(p));
 const disneyCd = $('#disney-sale-countdown');
 if (disneyCd) { const t = saleCountdownText(p); disneyCd.textContent = t;
 disneyCd.style.display = t ? '' : 'none'; }
@@ -2273,7 +2308,7 @@ box.appendChild(btn);
 function selectCertPlan(device, id) {
 const p = PRODUCTS[id];
 if (!p) return;
-$('#cert-' + device + '-price').innerHTML = priceHtml(p);
+crossfadePrice($('#cert-' + device + '-price'), priceHtml(p));
 const cd = $('#cert-' + device + '-sale-countdown');
 if (cd) { const t = saleCountdownText(p); cd.textContent = t;
 cd.style.display = t ? '' : 'none'; }
